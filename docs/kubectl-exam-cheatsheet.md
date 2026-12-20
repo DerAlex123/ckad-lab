@@ -4,6 +4,13 @@ You don't pass CKAD by typing 120 words per minute. You pass by **never typing Y
 
 Think of `kubectl` as a scaffolding engine: let it spit out 90% of the valid YAML for you, open the file in your editor, change the 4 lines that actually matter, and apply it.
 
+> [!NOTE]
+> **Vocabulary Box — Key Terms on This Page**
+> - **YAML Manifest** — A plain-text blueprint file describing what you want Kubernetes to run (indentation uses **2 spaces**, never tabs).
+> - **Imperative vs. Declarative** — *Imperative* commands tell Kubernetes an action directly (`kubectl run ...`); *Declarative* commands apply a YAML file (`kubectl apply -f ...`). Our exam trick mixes both: generate YAML imperatively, tweak it, then apply declaratively.
+> - **`--dry-run=client -o yaml`** — Tells `kubectl` *"don't create this in the cluster yet—just print the YAML locally"* so you can save it to a file.
+> - **Context** — A saved cluster + user + namespace combo in `~/.kube/config` (switched with `kubectl config use-context`).
+
 ---
 
 ## 1. Your 30-Second Warmup Routine

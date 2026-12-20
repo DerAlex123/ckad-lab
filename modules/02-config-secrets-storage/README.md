@@ -1,6 +1,7 @@
 # Module 02 — Configuration, Secrets & Persistent Storage
 
 *CKAD Focus: Domain 3 (Config, Secrets & SecurityContext, 25%) + Domain 1 (Ephemeral & Persistent Volumes, 20%).*
+*Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
 ---
 
@@ -13,6 +14,12 @@ In Module 01, `taskpulse-api:1.0` ran nicely in Kubernetes — except three thin
 3. Remember our "glass-top notebook" from Module 00? Everything `server.py` saves to `/data/tasks.json` lives on the container's erasable scratch layer. If the Pod crashes or gets replaced, **every single user task vanishes**.
 
 ### The 10-Second Mental Model
+
+> [!NOTE]
+> **Vocabulary Box — Quick Terms Used Below**
+> - **RBAC (Role-Based Access Control)** — Kubernetes's permission system that decides *who* (which user or app) is allowed to read or edit specific objects like Secrets.
+> - **`tmpfs`** — A temporary Linux filesystem stored purely in RAM instead of on disk, so mounted Secret files disappear immediately when the Pod stops.
+> - *(We unpack **ConfigMap**, **Secret**, **PVC/PV**, and **`fsGroup`** in detail in the Vocabulary Box at the start of each Part below!)*
 
 Today we plug three separate attachments into the **exact same `taskpulse-api:1.0` image** (zero code edits, zero rebuilds!):
 
@@ -39,6 +46,13 @@ Today we plug three separate attachments into the **exact same `taskpulse-api:1.
 ---
 
 ## Part 1: ConfigMaps — One Settings Card, Two Ways to Consume It
+
+> [!NOTE]
+> **Vocabulary Box — ConfigMaps & How Pods Read Them**
+> - **ConfigMap** — A Kubernetes object stored in `etcd` that holds non-sensitive settings (`key: value` pairs or whole config files) separately from your container image.
+> - **`--from-literal` vs. `--from-file`** — Flags for `kubectl create configmap`: `--from-literal=KEY=VAL` types a value straight on the command line, while `--from-file=path/to/file` loads the contents of a local file into the ConfigMap.
+> - **`configMapKeyRef` (Env Var Injection)** — Pulls a single ConfigMap key into a container environment variable (or use `envFrom.configMapRef` for all keys at once). Env vars are frozen at startup and need a Pod restart to pick up edits.
+> - **Volume Mount (File Projection)** — Mounts a ConfigMap as real files inside a container directory (one file per key). Unlike env vars, `kubelet` automatically syncs updates into the running Pod unless you mount a single file via **`subPath`**.
 
 A **ConfigMap** holds non-sensitive key-value pairs in `etcd`. Notice something neat: a *single* ConfigMap can hold both tiny settings (`APP_ENV=staging`) and whole text/config files (`message.txt=Hello...`).
 
@@ -75,6 +89,14 @@ You should see both `APP_ENV` and `message.txt` stored cleanly under `Data`.
 
 ## Part 2: Secrets — Base64 Is Folding Paper, Not Encryption
 
+> [!NOTE]
+> **Vocabulary Box — Secrets & Base64**
+> - **Secret** — A Kubernetes object dedicated to sensitive values (API tokens, passwords, TLS certificates) so cluster RBAC can restrict access separately from ordinary ConfigMaps.
+> - **`Opaque` (`generic`)** — The default Secret type for arbitrary key-value pairs (other common CKAD types are `kubernetes.io/tls` for HTTPS certs and `kubernetes.io/dockerconfigjson` for private registry credentials).
+> - **Base64 Encoding (vs. Encryption)** — A reversible text format (`base64 -d` decodes it instantly) used so binary or multi-line values fit cleanly in YAML. It is **not** encryption — real security comes from RBAC and `etcd` encryption at rest.
+> - **`secretKeyRef`** — The Pod YAML field that injects one specific key from a Secret into a container environment variable (the Secret counterpart to `configMapKeyRef`).
+> - **`stringData` vs. `data`** — In Secret YAML, `data:` requires already-base64-encoded values, whereas `stringData:` accepts plain text and lets Kubernetes base64-encode it for you.
+
 A **Secret** looks almost identical to a ConfigMap — you'll see three main types on CKAD: `Opaque` (generic key-value pairs, the default), `kubernetes.io/tls` (`tls.crt` + `tls.key`), and `kubernetes.io/dockerconfigjson` (private registry logins).
 
 > **Wait — why does `kubectl get secret -o yaml` show scrambled characters like `Y2thZC...`? Is Kubernetes encrypting my token?**
@@ -109,6 +131,16 @@ You should see `type: Opaque` and your decoded token `ckad-super-token-2026` pri
 ---
 
 ## Part 3: Persistent Storage (`StorageClass`, `PV`, `PVC`)
+
+> [!NOTE]
+> **Vocabulary Box — Ephemeral & Persistent Storage**
+> - **Ephemeral vs. Persistent Storage** — *Ephemeral* storage disappears forever when its Pod is deleted; *persistent* storage lives independently outside the Pod so your files survive crashes and replacements.
+> - **`emptyDir`** — A temporary (ephemeral) empty folder created when a Pod starts, shared across containers inside that Pod, and erased when the Pod is deleted.
+> - **PersistentVolume (PV)** — A cluster-wide object representing an actual piece of durable disk (with capacity, access mode, and a **`reclaimPolicy`**: `Delete` wipes the disk when released, `Retain` keeps the data).
+> - **PersistentVolumeClaim (PVC)** — A namespace-scoped request ("ticket") written by a developer asking Kubernetes for durable storage of a chosen size (e.g., `100Mi`) and access mode.
+> - **`StorageClass`** — A cluster-wide storage profile (like `standard` in `kind` or `gp3` on AWS) whose **provisioner** automatically creates a matching PV on demand whenever a PVC asks for one.
+> - **`AccessModes` (`ReadWriteOnce` / RWO)** — Rules for how nodes may mount a volume: `ReadWriteOnce` (`RWO`, read/write by one node), `ReadOnlyMany` (`ROX`, read-only by many nodes), `ReadWriteMany` (`RWX`, read/write by many nodes), or `ReadWriteOncePod` (`RWOP`, one Pod only).
+> - **`WaitForFirstConsumer`** — A `StorageClass` binding mode that holds off creating and attaching the PV until a Pod actually mounts the PVC, ensuring the disk is created on the exact worker node where the Pod lands.
 
 When you need storage that outlives a Pod, Kubernetes splits the job cleanly into three layers (unlike `emptyDir`, which is just Pod-scoped scratch space that dies with the Pod):
 
@@ -153,6 +185,12 @@ Was your prediction right? It sits in **`Pending`** with the event `waiting for 
 ---
 
 ## Part 4: Wiring Everything Into `taskpulse-api` (and the `fsGroup` Trap!)
+
+> [!NOTE]
+> **Vocabulary Box — Mounting Volumes & Fixing Non-Root Permissions**
+> - **`volumes` vs. `volumeMounts`** — A two-step link in Pod YAML: `spec.volumes` declares *what* storage source to attach to the Pod (a PVC, ConfigMap, or `emptyDir`) under a nickname; `spec.containers[].volumeMounts` plugs that nickname into a specific folder path (`mountPath`, like `/data`) inside a container.
+> - **`securityContext.fsGroup`** — A Pod-level setting telling `kubelet` to change group ownership (`chgrp`) and enable group-write + `setgid` (`g+ws`) on mounted volumes before your container starts, so non-root UIDs (like `1000`) can write files there.
+> - **`Pending` vs. `Bound` (PVC Status)** — `Pending` means the PVC has no PV attached yet (for example, waiting for a Pod under `WaitForFirstConsumer`); `Bound` means a PV is provisioned and actively linked to that PVC.
 
 Now let's connect our ConfigMap, Secret, and PVC to `taskpulse-api:1.0`. Before you write the YAML, meet one of the most realistic Linux + Kubernetes bugs you will ever hit in production — and on CKAD:
 

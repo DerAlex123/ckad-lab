@@ -1,6 +1,7 @@
 # Module 03 — Multi-Container Pods, DaemonSets, Jobs & CronJobs
 
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — Init Containers, Sidecar (classic & native), Adapter, Ambassador, DaemonSets, Jobs, and CronJobs.*
+*Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
 ---
 
@@ -12,6 +13,10 @@ In Module 02, `taskpulse-api` got proper config, secrets, and storage. Now the o
 2. Run a tiny **monitoring agent on every worker node** in the cluster automatically (including any new node added later).
 3. Crunch **4 batch items** using our worker image, running **2 at a time**, then stop cleanly.
 4. Generate a **recurring report every 5 minutes** without ever letting two reports overlap.
+
+> [!NOTE]
+> **Vocabulary Box — What Is a Workload Controller?**
+> - **Workload Controller** — A Kubernetes manager object (such as a `DaemonSet`, `Job`, `CronJob`, or `Deployment`) that watches your cluster and automatically creates, replaces, or schedules Pods to match your desired rules.
 
 None of these belong inside a single bare Pod or a hacked-up bash loop inside `server.py`. Kubernetes has purpose-built patterns and workload controllers for every single one.
 
@@ -25,6 +30,16 @@ None of these belong inside a single bare Pod or a hacked-up bash loop inside `s
 ---
 
 ## Part 1: Multi-Container Pods (Prep Cooks & Desk Assistants)
+
+> [!NOTE]
+> **Vocabulary Box — Multi-Container Patterns & Shared Volumes**
+> - **Multi-Container Pod** — A single Pod running two or more helper containers side-by-side so they share `localhost` and storage folders without modifying your main app's code.
+> - **`initContainer` (`spec.initContainers`)** — A setup container that runs *before* the main app containers start and must finish cleanly (`exit 0`) in strict order before the next container launches.
+> - **Sidecar Container (Classic vs. Native `restartPolicy: Always`)** — A helper running alongside your main app (e.g., streaming logs). A *Classic Sidecar* lives under `spec.containers` (starts in parallel and can stop a Job from ever finishing); a *Native Sidecar* lives under `spec.initContainers` with `restartPolicy: Always` (starts in order before the main app and stops automatically when main containers exit).
+> - **Adapter Pattern** — A sidecar that reformats an app's custom logs or metrics into a standard format for monitoring tools like Prometheus.
+> - **Ambassador Pattern** — A sidecar acting as a local network proxy (`127.0.0.1`) that handles external routing, TLS, or database connection pooling for the main app.
+> - **Shared `emptyDir` Volume** — A temporary, Pod-scoped directory mounted into multiple containers at once so one container can write files (`tasks.json` or `api.log`) and another can immediately read them.
+> - **`runAsUser` / `runAsGroup`** — `securityContext` fields that force containers to run as a specific numeric Linux UID and GID, preventing root vs. non-root file permission clashes across different images.
 
 Because containers in the same Pod share the same apartment (`localhost` + shared volumes), they can team up cleanly without bloating your app's code. Here is the 10-second mental model for all four CKAD multi-container patterns:
 
@@ -119,6 +134,13 @@ You should see `"count": 2` from `/tasks`, and lines containing `[taskpulse-api 
 
 ## Part 2: DaemonSets — One Security Guard Per Floor
 
+> [!NOTE]
+> **Vocabulary Box — DaemonSets & Node Placement**
+> - **DaemonSet (`ds`)** — A Kubernetes controller (`apps/v1`) that automatically runs exactly **one copy of a Pod on every eligible node** in the cluster — and deploys a copy onto any new node added later.
+> - **Control-Plane Taint & Toleration** — A **taint** (like `NoSchedule`) is a "do not place regular workloads here" repel rule on the control-plane node; a **toleration** is a matching pass on a Pod allowing it there. Because standard DaemonSets don't add that pass, they skip the control-plane node by default and run only on worker nodes.
+> - **Deployment** — A controller that maintains a chosen count of identical Pod `replicas` (covered in Module 04 — used below as a quick YAML scaffolding trick since `kubectl` has no `create daemonset` command).
+> - **`selector.matchLabels` & `spec.template`** — The two core sections of a controller: `matchLabels` tells the controller which Pods it owns, and `template` is the Pod blueprint it stamps out.
+
 A **DaemonSet** (`apps/v1`) is simple and unforgettable: it puts **exactly one copy of a Pod on every eligible node** in your cluster — and if you add a brand-new server tomorrow, the DaemonSet automatically drops a Pod onto it. That's how Calico networking (`kubectl -n kube-system get ds`), log shippers, and node metrics exporters work.
 
 > **Before You Run It — Predict!**
@@ -153,6 +175,15 @@ Did you guess **2**? Right on! The `control-plane` node carries a `NoSchedule` t
 ---
 
 ## Part 3: Jobs — Hire a Moving Crew Until 4 Boxes Are Done
+
+> [!NOTE]
+> **Vocabulary Box — Batch Jobs & Completion Knobs**
+> - **Job (`batch/v1`)** — A Kubernetes controller for finite, run-to-completion work. Unlike a bare Pod, a Job automatically replaces crashed Pods until the required number of successful runs finish (`exit 0`).
+> - **`completions`** — The total number of Pods that must finish cleanly (`exit 0`) before the Job is marked `Complete`.
+> - **`parallelism`** — The maximum number of Job Pods allowed to run at the same time.
+> - **`backoffLimit`** — How many failed Pod attempts Kubernetes allows before giving up and marking the Job failed (default: `6`).
+> - **`activeDeadlineSeconds` / `ttlSecondsAfterFinished`** — Optional safety timers: `activeDeadlineSeconds` aborts the Job after a hard wall-clock timeout; `ttlSecondsAfterFinished` auto-deletes the finished Job after a cooldown.
+> - **`-w` (`--watch`)** — A `kubectl get` flag that streams live status updates to your terminal as resources change (press `Ctrl+C` to stop).
 
 In Module 01, we ran a one-shot Pod manually. If that Pod's node crashed halfway through, nobody would replace it. A **Job** (`batch/v1`) is a managed controller for finite work: you tell it how many successful exits you need, and it keeps launching Pods until the job is truly done.
 
@@ -204,6 +235,14 @@ Watch `COMPLETIONS` tick `0/4` → `2/4` → `4/4` (Press `Ctrl+C` to stop watch
 ---
 
 ## Part 4: CronJobs — A Recurring Calendar Alarm for Jobs
+
+> [!NOTE]
+> **Vocabulary Box — CronJobs & Scheduling Controls**
+> - **CronJob (`cj`, `batch/v1`)** — A Kubernetes controller that automatically creates a fresh `Job` on a repeating time schedule.
+> - **Cron Schedule (`* * * * *`)** — A 5-field Linux time expression (`minute  hour  day-of-month  month  day-of-week`). For example, `"*/5 * * * *"` means "every 5 minutes."
+> - **`concurrencyPolicy`** — Decides what happens if a scheduled tick arrives while the previous Job is still running: `Allow` (overlap both), `Forbid` (skip the new run), or `Replace` (cancel the old run and start a fresh one).
+> - **`successfulJobsHistoryLimit` / `failedJobsHistoryLimit`** — How many completed or failed Jobs Kubernetes keeps around for log inspection before auto-deleting older ones (defaults: `3` and `1`).
+> - **`--from=cronjob/<name>`** — A `kubectl create job` flag that immediately triggers a one-off manual Job from a CronJob's `jobTemplate`, so you can verify it right now without waiting for the schedule.
 
 A **CronJob** (`batch/v1`) simply stamps out a fresh `Job` on a classic 5-field cron schedule (`min hour day-of-month month day-of-week`, e.g., `"*/5 * * * *"` = every 5 minutes).
 

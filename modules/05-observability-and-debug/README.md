@@ -1,10 +1,10 @@
 # Module 05 — Observability, Health Probes, Debugging & API Deprecations
 
-> Namespace: `ckad-m05` · Time: ~3h · CKAD: Application Observability and Maintenance (15%)
+> Namespace: `ckad-m05` · Time: ~3h · CKAD: Application Observability and Maintenance (15%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
 
 ## The Problem Today
 
-In **Module 04**, you rolled out TaskPulse v2.0 with zero-downtime strategies — *or so it looked*. Right now, Kubernetes only checks whether container `PID 1` exists. If TaskPulse takes 3 seconds to warm up its cache, Kubernetes sends traffic too early; if a deadlock freezes the server while `PID 1` stays alive, Kubernetes happily keeps routing users into a black hole!
+In **Module 04**, you rolled out TaskPulse v2.0 with zero-downtime strategies — *or so it looked*. Right now, Kubernetes only checks whether the container's main process (`PID 1`) exists. If TaskPulse takes 3 seconds to warm up its cache, Kubernetes sends traffic too early; if a deadlock freezes the server while `PID 1` stays alive, Kubernetes happily keeps routing users into a black hole!
 
 To make matters worse, your pager just went off: four broken Pods are failing in `ckad-m05`, leadership wants live CPU/memory snapshots plus startup logs, and a legacy `CronJob` manifest from an older cluster refuses to apply. Today you put on your on-call doctor coat.
 
@@ -24,6 +24,21 @@ Leave those four patients in the waiting room for a few minutes — first, let's
 ---
 
 ## Part 1: The Three Health Probes — Oven, Open Sign & Pulse Check
+
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 1**
+> - **Probe** — An automated health check that `kubelet` (the agent running on every node) sends to a container to see if it has booted, can take traffic, or needs a restart.
+> - **`startupProbe`** — A one-time warm-up check for slow-starting apps; it pauses readiness and liveness checks until it passes once (or restarts the container if it runs out of tries).
+> - **`readinessProbe`** — A continuous check asking *"can you serve users right now?"*; if it fails, Kubernetes pulls the Pod out of Service traffic **without** restarting it.
+> - **`livenessProbe`** — A continuous check asking *"are you frozen or deadlocked?"*; if it fails repeatedly, Kubernetes kills and restarts the container.
+> - **`httpGet` / `tcpSocket` / `exec`** — The three probe mechanisms: make an HTTP request expecting status `200–399` (`httpGet`), open a TCP port (`tcpSocket`), or run a command inside the container expecting exit code `0` (`exec`).
+> - **`initialDelaySeconds`** — How many seconds `kubelet` waits after container start before running the very first probe check.
+> - **`periodSeconds`** — How often (in seconds) `kubelet` repeats a probe check (default: `10`).
+> - **`failureThreshold`** — How many failed checks in a row trigger action (marking the Pod unready or restarting the container; default: `3`).
+> - **`timeoutSeconds`** — How many seconds `kubelet` waits for one probe check to reply before counting it as failed (default: `1`).
+> - **HTTP `200` / `500` / `503`** — Standard web response codes: `200 OK` (healthy), `500 Internal Server Error` (app crashed/broken), and `503 Service Unavailable` (app is alive but temporarily not ready for traffic).
+>
+> *Need a refresher on earlier terms? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 Just because a process is running doesn't mean it's ready for customers or hasn't frozen solid. **Kubelet** runs up to three independent probes inside the node, each answering a different question:
 
@@ -119,6 +134,16 @@ kubectl -n ckad-m05 logs "$POD" --previous
 
 ## Part 2: The Doctor's 3-Step Triage — Rescuing 4 Broken Pods
 
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 2**
+> - **`ImagePullBackOff`** *(and `ErrImagePull`)* — Pod status meaning Kubernetes failed to download the container image (wrong tag, typo, or missing credentials) and is pausing longer between each retry.
+> - **`CrashLoopBackOff`** — Pod status meaning the container starts, immediately crashes with a non-zero exit code, and Kubernetes keeps restarting it with growing back-off delays (`10s`, `20s`, `40s`…).
+> - **`CreateContainerConfigError`** — Pod status meaning Kubernetes couldn't even create the container because a referenced `ConfigMap`, `Secret`, or key does not exist yet.
+> - **`OOMKilled` (Exit Code `137`)** — *Out Of Memory Killed*: the container exceeded its `resources.limits.memory` cap, so the Linux kernel immediately killed it with `SIGKILL` (signal `9` → exit code `128 + 9 = 137`).
+> - **`kubectl describe` Events** — The timestamped activity log at the bottom of `kubectl describe pod` showing exactly why scheduling, image pulls, configs, or probes failed.
+> - **`kubectl logs --previous` (`-p`)** — Prints logs from the *previous* (already crashed) container instance instead of the freshly restarted one whose logs may still be empty.
+> - **Immutable Pod Fields** — Settings on a standalone Pod (like `command`, `env`, or `resources`) that Kubernetes won't let you edit in place — export the YAML, edit it, and recreate the Pod with `kubectl replace --force`.
+
 When a Pod breaks on the CKAD exam, **never guess blindly**. Run the **Doctor's 3-Step Triage** in under 60 seconds:
 
 ```text
@@ -182,7 +207,7 @@ kubectl -n ckad-m05 describe pod broken-oom    | grep -A10 "Last State"
 - **`broken-crash`**: Export YAML (`kubectl -n ckad-m05 get pod broken-crash -o yaml > fix-crash.yaml`), delete the bad `command:` override so it uses the image's default `server.py`, and run `kubectl replace --force -f fix-crash.yaml`.
 - **`broken-config`**: Create the missing ConfigMap `missing-cfg`:
   `kubectl -n ckad-m05 create cm missing-cfg --from-literal=GREETING_MESSAGE="Config restored"`
-- **`broken-oom`**: Export YAML, raise `resources.limits.memory` to **`128Mi`** (and `requests.memory` to e.g. `64Mi` so the 40 MiB allocation fits comfortably), and run `kubectl replace --force -f fix-oom.yaml`.
+- **`broken-oom`**: Export YAML, raise `resources.limits.memory` to **`128Mi`** (128 mebibytes, and `requests.memory` to e.g. `64Mi` so the 40 MiB allocation fits comfortably), and run `kubectl replace --force -f fix-oom.yaml`.
 </details>
 
 #### Watch What's Happening Under the Hood
@@ -199,9 +224,16 @@ kubectl -n ckad-m05 get events --sort-by='.lastTimestamp' | tail -n 15
 
 ## Part 3: Live Vital Signs — `kubectl top` & Filtered Logs
 
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 3**
+> - **Metrics Server** — A lightweight cluster add-on (`metrics.k8s.io`) that collects live CPU and memory snapshots from every node's `kubelet`/`cAdvisor` (the container resource monitor built into kubelet) every ~15–60 seconds.
+> - **`kubectl top`** — The command that reads Metrics Server data to display real-time CPU and RAM usage for nodes (`kubectl top nodes`) or Pods (`kubectl top pods`).
+> - **millicores (`m`) & Mebibytes (`Mi`)** — Kubernetes' resource units: `1000m` = `1` full CPU core (so `50m` is 5% of one core), and `Mi` = binary megabytes (`1 Mi = 1,048,576 bytes`, very close to MB).
+> - **`--sort-by`** — A `kubectl` flag that sorts output by a chosen metric or field (such as `--sort-by=memory` or `--sort-by=cpu`) so the heaviest workload jumps straight to the top.
+
 Once workloads are healthy, you need fast snapshots of resource usage and log trails:
 - **`kubectl top`** talks to **Metrics Server** (`metrics.k8s.io`), which scrapes live CPU (millicores `m`) and memory (`Mi`) from each node's kubelet/cAdvisor every ~15–60 seconds. *(Tip: brand-new Pods take ~15–30 seconds to show up — don't panic if a freshly fixed Pod isn't listed immediately!)*
-- **`kubectl logs`** streams stdout/stderr straight from the runtime; combine `-l app=...` (all Pods in a Deployment), `-c <container>`, `-p` (previous crashed instance), `--since=5m`, and `--tail=50` to cut through noise fast.
+- **`kubectl logs`** streams standard output/error (`stdout`/`stderr`) straight from the runtime; combine `-l app=...` (all Pods in a Deployment), `-c <container>`, `-p` (previous crashed instance), `--since=5m`, and `--tail=50` to cut through noise fast.
 
 ### Mission 3: Save Live Metrics & Startup Logs
 
@@ -227,6 +259,14 @@ Run `kubectl top pods -n ckad-m05 --sort-by=memory` — notice how `broken-oom` 
 ---
 
 ## Part 4: API Deprecations — Speaking Current Kubernetes
+
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 4**
+> - **`apiVersion` (Group/Version)** — The header at the top of every Kubernetes YAML file (like `batch/v1` or `apps/v1`) telling the API server which API group and schema version to use.
+> - **Alpha (`v1alpha1`) / Beta (`v1beta1`) / GA (`v1`)** — The three stability tiers of Kubernetes APIs: **Alpha** is experimental and may change or vanish, **Beta** is well-tested but still evolving, and **GA** (Generally Available, `v1`) is stable for production.
+> - **API Deprecation vs. Removal** — **Deprecated** means an older API version still works today (with a warning) while you upgrade; **Removed** means a newer Kubernetes release deleted it completely, so old manifests fail immediately.
+> - **`kubectl api-resources`** — Prints every object kind your cluster currently supports along with its shorthand name and exact `APIVERSION`.
+> - **`--dry-run=server`** — Sends your YAML to the real API server to validate version, schema, and rules *without* actually creating or saving the object.
 
 Kubernetes retires old beta API versions (`batch/v1beta1` CronJobs, `extensions/v1beta1` Ingresses) a few minor releases after stable `v1` arrives. Applying an old manifest fails immediately at the API server's front door with `no matches for kind ...`.
 

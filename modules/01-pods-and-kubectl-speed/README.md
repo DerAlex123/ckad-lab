@@ -1,6 +1,7 @@
 # Module 01 — Pods, Namespaces & `kubectl` Exam Speed
 
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — standalone & one-shot Pods, `command` vs `args`, Namespaces, Labels/Annotations, and fast `kubectl` querying.*
+*Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
 ---
 
@@ -11,6 +12,15 @@ In Module 00, you packaged **TaskPulse** into three crisp, non-root images and l
 Today we hand those exact images to Kubernetes. And the very first surprise for every Docker user is this: **Kubernetes refuses to run a bare container.** It always wraps your container inside a **Pod**.
 
 ### The 10-Second Mental Model
+
+> [!NOTE]
+> **Vocabulary Box — First Steps in Kubernetes**
+> - **Pod** — The smallest unit Kubernetes can deploy. It wraps one or more tightly coupled containers that share a single IP address, port space (`localhost`), and optional storage folders (Volumes).
+> - **Namespace** — A virtual workspace (like a folder) inside a cluster that separates resources by team or lab (e.g., `ckad-m01`) so names don't collide.
+> - **`kubectl`** — The official command-line tool you use to talk to a Kubernetes cluster (deploying objects, checking status, and reading logs).
+> - **YAML Manifest** — A plain-text blueprint file written in YAML describing the exact state you want Kubernetes to create and maintain.
+> - **Declarative vs. Imperative** — *Imperative* runs a direct one-off action (`kubectl run ...`); *Declarative* hands Kubernetes a YAML manifest (`kubectl apply -f ...`) and lets the cluster keep reality matched to that file.
+> - **`--dry-run=client -o yaml`** — Tells `kubectl` to generate and print a clean YAML manifest locally without sending it to the cluster — the #1 speed trick on CKAD.
 
 Think of a **Pod** as a **shared apartment** for one or more tightly coupled containers:
 
@@ -44,6 +54,15 @@ Think of a **Pod** as a **shared apartment** for one or more tightly coupled con
 ---
 
 ## Part 1: Deploying Your First Pod (Without Typing Boilerplate)
+
+> [!NOTE]
+> **Vocabulary Box — Organizing, Scheduling & Inspecting Pods**
+> - **Label** — A searchable `key=value` tag (e.g., `app=taskpulse`) attached to an object so Kubernetes controllers, Services, and `kubectl` can group and find it.
+> - **Selector** — A filter rule (like `-l app=taskpulse`) that matches objects carrying specific labels.
+> - **Annotation** — A non-searchable `key=value` sticky note attached to an object for humans or tools (e.g., `owner=ckad-student`). Selectors cannot filter on annotations.
+> - **`imagePullPolicy`** — Controls when `kubelet` downloads an image from a remote registry: `Always` (always pull over the network), `IfNotPresent` (use a locally loaded image if present — required for `kind`!), or `Never` (only use local images).
+> - **Control Plane (`etcd` & `kube-scheduler`)** — `etcd` is the cluster's database saving your YAML objects; `kube-scheduler` picks which worker node will run each new Pod.
+> - **`kubectl apply -f` / `describe` / `exec -c`** — `apply -f <file>` creates or updates resources from YAML; `describe` shows full details and troubleshooting Events; `exec -c <container>` runs a command inside one specific container in a Pod.
 
 A **Namespace** (`ckad-m01`) is simply a fenced-off workspace inside the cluster so teams and labs don't collide. Inside it, you organize objects with two kinds of tags that learners mix up all the time:
 
@@ -118,6 +137,13 @@ Look at `"hostname"` in that JSON response: it's `"taskpulse-api"` — Kubernete
 
 ## Part 2: One-Shot Pods, `restartPolicy`, and the `command` vs `args` Trap
 
+> [!NOTE]
+> **Vocabulary Box — Pod Lifecycle, Restarts & Startup Overrides**
+> - **`restartPolicy`** — Controls what `kubelet` does when a container exits: `Always` (default — always restart forever), `OnFailure` (retry only if exit code ≠ 0), or `Never` (stop once finished — ideal for one-shot tasks).
+> - **Pod Phase (`status.phase`)** — The high-level lifecycle state of a Pod: `Pending` (scheduling or pulling images), `Running` (at least one container is alive), `Succeeded` (all containers exited `0`), or `Failed` (at least one exited non-zero).
+> - **`CrashLoopBackOff`** — A status meaning a container keeps exiting and restarting repeatedly, so Kubernetes adds a growing wait timer before trying again.
+> - **`command` vs. `args`** — Kubernetes's YAML names for Dockerfile `ENTRYPOINT` and `CMD`: `command` replaces the fixed executable (`ENTRYPOINT`), while `args` replaces only the default CLI flags (`CMD`).
+
 Not every container is a forever-running web server. Sometimes you just want to run a quick check script once and let it exit cleanly.
 
 Every Pod walks a tiny lifecycle state machine (`status.phase`):
@@ -177,6 +203,14 @@ Did your prediction match? `kubectl get pods` shows `Completed` (the container's
 ---
 
 ## Part 3: Extracting Cluster Data Like an Exam Pro
+
+> [!NOTE]
+> **Vocabulary Box — Fast `kubectl` Querying & Formatting Flags**
+> - **`--sort-by`** — Orders `kubectl get` rows by any JSON field inside the object (e.g., `--sort-by=.metadata.name` sorts alphabetically by Pod name).
+> - **JSONPath (`-o jsonpath='...'`)** — A compact dot-path query (like `{.status.phase}`) for plucking specific values out of a resource's JSON structure.
+> - **`-o custom-columns`** — Prints a custom table using `HEADER:<jsonpath>` pairs (e.g., `NAME:.metadata.name,STATUS:.status.phase`).
+> - **`--no-headers`** — Omits the top column title row (`NAME  STATUS ...`) from `kubectl get` output — handy when counting lines or piping to scripts.
+> - **`kubectl explain`** — Built-in offline documentation that prints exact YAML field names and descriptions for any resource (e.g., `kubectl explain pod.status`).
 
 A classic CKAD question style doesn't ask you to create anything at all — it asks you to query the cluster, sort or slice the output with `--sort-by`, `-o custom-columns`, or `-o jsonpath`, and save the result to a file in `/tmp`.
 

@@ -1,6 +1,7 @@
 # Module 07 — Services, EndpointSlices & CoreDNS
 
 > *CKAD Focus: Services & Networking (20% of the exam) — Services, EndpointSlices, CoreDNS, and live troubleshooting.*
+> *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
@@ -33,6 +34,15 @@ kubectl -n ckad-m07-client get pods
 ---
 
 ## Part 1: The Receptionist With a Live Desk Roster (`ClusterIP` + `EndpointSlices`)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Ephemeral Pod IP** — A temporary IP address assigned to a Pod that vanishes the moment the Pod crashes, restarts, or gets replaced during a rollout.
+> - **`Service`** — A stable virtual IP and DNS name that automatically forwards traffic to whichever healthy Pods match its label selector.
+> - **`ClusterIP`** — The default `Service` type: a virtual IP reachable only *inside* the cluster (never exposed to the outside internet).
+> - **`port` vs. `targetPort` vs. `containerPort`** — `port` is the door callers dial on the Service (`80`); `targetPort` is the port the Service forwards traffic to (`8080`); `containerPort` is the port your app actually listens on inside the container (`8080`).
+> - **`kube-proxy`** — A background agent on every node that turns Services into Linux kernel packet-rewriting rules (**DNAT** — Destination Network Address Translation) so packets land directly on a healthy Pod.
+> - **`EndpointSlice`** — The live backing roster of healthy Pod IPs currently wired to a Service (automatically updated whenever a Pod's `readinessProbe` changes).
 
 Think of a Kubernetes **Service** as a **permanent office phone number with a receptionist**. Callers never memorize employees' shifting personal cell numbers (Pod IPs)—they dial one stable number (the Service's virtual `ClusterIP` or its DNS name), and the receptionist routes the call to whoever is on duty.
 
@@ -100,6 +110,12 @@ Watch the `"hostname"` field in the JSON bounce back and forth between your two 
 
 ## Part 2: Opening an Outside Line (`NodePort` and the Other Service Types)
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **`NodePort`** — A `Service` type that builds on `ClusterIP` by opening one static port (valid range **`30000–32767`**) on *every* cluster node so external callers can reach your Pods via `<NodeIP>:<nodePort>`.
+> - **`LoadBalancer`** — A `Service` type for cloud environments (AWS, GCP, MetalLB) that automatically provisions an external load balancer in front of a `NodePort`.
+> - **`ExternalName`** — A special `Service` with no virtual IP or selector; instead, cluster DNS returns a `CNAME` alias pointing callers to an external hostname (like `db.corp.internal`).
+
 `ClusterIP` only works *inside* the cluster—great for microservice-to-microservice calls, useless if something outside the cluster needs to knock on the door. That's where the other three Service types step in:
 
 - **`NodePort`** builds on top of `ClusterIP` by opening one static port (`30000–32767`) on **every node in the cluster**—even nodes that aren't currently running a `taskpulse-api` Pod. Hit `<AnyNodeIP>:<nodePort>` and `kube-proxy` ferries the packet across the cluster network to a Ready Pod.
@@ -144,6 +160,11 @@ Notice `taskpulse-nodeport` *still* has a `ClusterIP` too! Every `NodePort` Serv
 
 ## Part 3: "Skip the Receptionist—Give Me Their Direct Cell Numbers" (Headless Services)
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Headless Service (`clusterIP: None`)** — A `Service` with no virtual IP and no `kube-proxy` load balancing; instead of returning one receptionist IP, cluster DNS returns every Ready Pod's direct IP.
+> - **DNS A-record** — A standard DNS "Address" record that maps a hostname directly to an IPv4 address (a Headless Service gets one A-record per Ready Pod).
+
 Sometimes you *don't* want a receptionist picking a random Pod for you. Databases, Kafka brokers, and StatefulSets often need to discover and talk to **every individual Pod IP directly**.
 
 Setting **`spec.clusterIP: None`** creates a **Headless Service**. Kubernetes allocates no virtual IP and `kube-proxy` creates zero load-balancing rules. Instead, when you ask CoreDNS for the Service name, the phonebook hands back **every single Ready Pod IP** as separate DNS `A` records.
@@ -178,7 +199,7 @@ Notice why `port` is `8080` here: without `kube-proxy` doing port translation fr
 
 ### Before You Run It — Predict!
 
-You're about to run `nslookup` against both `taskpulse-api-svc` and `taskpulse-headless`, then list the Pod IPs with `kubectl get pods -o wide`.
+You're about to run `nslookup` (a command-line tool that queries DNS) against both `taskpulse-api-svc` and `taskpulse-headless`, then list the Pod IPs with `kubectl get pods -o wide`.
 
 **Pause and predict:** How many `Address:` lines will `taskpulse-api-svc` return vs. `taskpulse-headless`—and where will those exact IP addresses appear in `kubectl get pods -o wide`?
 
@@ -199,6 +220,11 @@ kubectl -n ckad-m07-client exec dns-client -- wget -qO- http://taskpulse-headles
 ---
 
 ## Part 4: Rescue Two Broken Services (The #1 & #2 Exam Failure Modes)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Selector Mismatch (`Empty EndpointSlice`)** — A label typo in `spec.selector` causes zero Pods to match the Service, leaving its `EndpointSlice` completely empty (`<none>`).
+> - **Port Mismatch (`Connection refused`)** — The selector matches and the `EndpointSlice` *looks* healthy with Ready Pod IPs, yet `targetPort` points to a port nothing is listening on inside the container, so requests fail immediately with `Connection refused`.
 
 Kubernetes is brutally polite when you misconfigure a Service: it prints `service/my-svc created` and **never warns you** if zero Pods match or if the container isn't listening on `targetPort`.
 
@@ -259,6 +285,13 @@ kubectl -n ckad-m07-client exec dns-client -- wget -T 3 -qO- http://broken-port-
 ---
 
 ## Part 5: The Cluster Phonebook (`CoreDNS` Across Namespaces)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **CoreDNS** — The cluster's built-in DNS server (usually at `10.96.0.10` in `kube-system`) that translates Service names into IP addresses.
+> - **FQDN (`<svc>.<ns>.svc.cluster.local`)** — Fully Qualified Domain Name: a Service's complete, unambiguous cluster-wide DNS address that works from *any* namespace.
+> - **Short Name vs. Cross-Namespace DNS** — Every Pod's `/etc/resolv.conf` searches its *own* namespace first, so a bare short name (`taskpulse-api-svc`) only works in the same namespace; calling across namespaces requires `<svc>.<namespace>` or the full FQDN.
+> - **`nslookup`** — A lightweight command-line tool for querying DNS (CoreDNS) and printing the IP addresses returned for a hostname.
 
 Why did we keep writing `taskpulse-api-svc.ckad-m07.svc.cluster.local` instead of just `taskpulse-api-svc`?
 

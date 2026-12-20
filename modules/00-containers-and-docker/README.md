@@ -1,6 +1,7 @@
 # Module 00 — Containers & Docker Foundations
 
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — building OCI images, non-root runtime contracts, image archives, and cluster image loading.*
+*Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
 ---
 
@@ -11,6 +12,15 @@ Imagine you just wrote **TaskPulse** — two tiny Python scripts sitting in [`..
 You *could* ship a whole Virtual Machine with its own 2 GB guest operating system and kernel just to run a 100-line Python script. Or you can use the trick Linux already has built into its own kernel: **containers**.
 
 ### The 10-Second Mental Model
+
+> [!NOTE]
+> **Vocabulary Box — Core Container Terms**
+> - **Container** — A normal Linux process isolated from the rest of your machine. Unlike a Virtual Machine, it shares your host's Linux kernel and starts in milliseconds.
+> - **Image (OCI Image)** — A read-only blueprint (following the open OCI standard) containing your app code, runtime (like Python), and startup settings. You launch running *containers* from an *image*.
+> - **Namespace** — A Linux kernel wall that gives a process its own private view of process IDs (`pid`), network ports (`net`), root filesystem (`mnt` / `rootfs`), and hostname (`uts`).
+> - **cgroup (Control Group)** — A Linux kernel resource cap limiting how much CPU and RAM a container can consume, so one runaway app can't starve the host.
+> - **`overlay2` / Image Layer** — How Docker stacks read-only filesystem snapshots (**image layers**) underneath one temporary, erasable top sheet (**writable container layer**) that vanishes when the container is deleted.
+> - **`kind` (Kubernetes in Docker)** — A local practice tool that runs entire Kubernetes cluster nodes inside Docker containers right on your machine.
 
 Forget the myth that a container is a "tiny VM." **A container is just a normal Linux process** running directly on your host kernel, wearing three pieces of gear:
 
@@ -37,6 +47,23 @@ Forget the myth that a container is a "tiny VM." **A container is just a normal 
 ---
 
 ## Part 1: Blueprints, Layers & Building `taskpulse-api`
+
+> [!NOTE]
+> **Vocabulary Box — Dockerfile Directives & Build Concepts**
+> - **`Dockerfile`** — A plain-text recipe file telling Docker step-by-step how to assemble a container image.
+> - **Build Context** — The local folder you pass to `docker build` (e.g., `../../app/api`). Instructions like `COPY` can only see files inside this folder.
+> - **`FROM`** — The first line of a stage; picks the starting base image to build on top of (e.g., `python:3.12-alpine`).
+> - **`RUN`** — Executes a shell command *during the build* (like creating users or folders) and saves the result as a new image layer.
+> - **`COPY`** — Copies files from your local build context into the image filesystem.
+> - **`WORKDIR`** — Sets the default working directory inside the image (like running `cd`, creating the folder if it doesn't exist yet).
+> - **`ARG` (Build Argument)** — A temporary variable passed in *only while building the image* (`docker build --build-arg KEY=VAL`). Once the build finishes, `ARG` disappears.
+> - **`ENV` (Environment Variable)** — A permanent `KEY=VAL` setting baked *into* the image so your running app (`os.environ`) can read it later.
+> - **`USER` (UID/GID)** — Sets which Linux user runs the container process. Always use a numeric **UID** (User ID, e.g., `1000`) and **GID** (Group ID) instead of a name so Kubernetes can verify it isn't root (`0`).
+> - **`EXPOSE`** — Documentation metadata recording which network port your app listens on inside the container (it does *not* publish the port by itself).
+> - **`ENTRYPOINT`** — The fixed program that always runs when the container starts. Always use JSON-array **exec form** (`["python3", "/app/server.py"]`) so your app runs directly as PID 1.
+> - **`SIGTERM` / `SIGKILL`** — Linux process signals. `SIGTERM` politely asks an app to save state and exit; `SIGKILL` immediately kills it if it ignores `SIGTERM`.
+> - **`kubelet`** — The Kubernetes worker-node agent that checks image settings (like `USER`) and actually starts your containers on a cluster node.
+> - **Multi-Stage Build** — A Dockerfile with multiple `FROM` blocks: compile your code in a big build stage (`AS builder`), then `COPY --from=builder` only the finished binary into a tiny final image.
 
 A `Dockerfile` is a recipe that builds those read-only layers from top to bottom. Every `RUN` or `COPY` creates a new layer, and Docker caches each layer as long as nothing above it changed. That's why smart Dockerfiles create users and directories *first*, and `COPY` your constantly changing source code *last* — so a one-line edit in `server.py` rebuilds in half a second instead of re-running everything.
 
@@ -72,6 +99,13 @@ USER 1000
 > TaskPulse uses only the Python standard library (zero pip packages), so one lean `python:3.12-alpine` stage is already tiny. For compiled apps (Go, Rust, C extensions), CKAD expects you to know **multi-stage builds**: compile in stage 1 (`FROM golang:1.23 AS builder`), then start a fresh tiny stage 2 (`FROM alpine:3.20`) and pull only the finished binary over with `COPY --from=builder /src/app /app`.
 
 ### Mission 1: Author `Dockerfile.api` & Build `1.0` and `2.0`
+
+> [!NOTE]
+> **Vocabulary Box — `docker build` & Inspection Flags**
+> - **`-t <name>:<tag>`** — Names and versions the image you build (e.g., `taskpulse-api:1.0`).
+> - **`-f <file>`** — Points `docker build` to a specific Dockerfile path instead of looking for a default file named `Dockerfile`.
+> - **`--build-arg KEY=VAL`** — Feeds a value into a Dockerfile `ARG` during the build (e.g., `--build-arg APP_VERSION=2.0`).
+> - **`docker history` / `docker image inspect`** — `history` lists every layer inside an image; `image inspect` prints the image's baked-in metadata (`User`, `Env`, `Entrypoint`, `Cmd`).
 
 Copy `starter/Dockerfile.api.starter` to `Dockerfile.api` right here in this module directory, fill in the TODOs, and build **two** images using the build context `../../app/api` (`~/ckad-lab/app/api`):
 
@@ -112,6 +146,12 @@ You should see `User=1000` on both, `APP_VERSION=1.0` in the first, and `APP_VER
 ---
 
 ## Part 2: `ENTRYPOINT` + `CMD` — Making One Worker Do Three Jobs
+
+> [!NOTE]
+> **Vocabulary Box — `CMD` & Ephemeral Runs**
+> - **`CMD`** — The default arguments (or fallback command) for a container. Unlike `ENTRYPOINT`, anything you type after the image name in `docker run` replaces `CMD`.
+> - **`ENTRYPOINT` + `CMD` Together** — Putting the fixed program in `ENTRYPOINT` and its default flags in `CMD` lets one image behave like a flexible CLI tool (pass new flags at runtime without rebuilding).
+> - **`docker run --rm`** — Tells Docker to automatically delete the container the instant it exits, keeping your machine free of leftover stopped containers.
 
 TaskPulse also has a batch utility, [`../../app/worker/worker.py`](../../app/worker/worker.py), that supports three flags: `--mode=seed`, `--mode=process`, and `--mode=report`. We don't want to build three separate Docker images just to pass different CLI flags.
 
@@ -155,6 +195,15 @@ Same image, totally different behavior — without rebuilding a single byte.
 
 ## Part 3: Kick the Tires on a Live Container
 
+> [!NOTE]
+> **Vocabulary Box — Running & Inspecting Live Containers (`docker run` Flags)**
+> - **`-d` (Detached Mode)** — Starts the container in the background and gives your terminal prompt back instead of locking onto its output.
+> - **`-p <host>:<container>` (Port Publishing)** — Forwards traffic from a port on your machine (`18080`) into a port inside the container's private network (`8080`).
+> - **`--name`** — Gives your container a readable name (`taskpulse-api-test`) instead of a random generated name.
+> - **`docker exec`** — Runs an extra command (such as `id`) *inside* an already-running container's isolated namespaces.
+> - **`docker logs`** — Prints everything the container's main process wrote to standard output (`stdout`) and standard error (`stderr`).
+> - **`docker rm -f` / `docker ps -a`** — `rm -f` force-stops and deletes a container in one step; `ps -a` lists all containers (both running and stopped).
+
 Before handing `taskpulse-api:1.0` to Kubernetes, let's run it directly with Docker and peek inside its isolated namespaces. When you pass `-p 18080:8080`, Docker punches a port-forwarding tunnel from port `18080` on your host into port `8080` inside the container's private network namespace. When you run `docker exec`, Docker drops a second process right inside the container's existing namespaces.
 
 ### Mission 3: Run, Poke, Inspect, and Clean Up `taskpulse-api-test`
@@ -186,6 +235,14 @@ Check the output: `/` returns `"version": "1.0"`, `/healthz` returns `{"status":
 ---
 
 ## Part 4: Shipping Images Without a Registry (Export & Load Into `kind`)
+
+> [!NOTE]
+> **Vocabulary Box — Image Archives, `containerd` & Loading Into `kind`**
+> - **Container Registry** — A remote server (like Docker Hub) that stores container images so other machines can download them over the network.
+> - **Image Archive (`.tar`)** — A single portable tar file bundling an image's layers, tags, and metadata so you can hand it off offline without a registry.
+> - **`docker save` vs. `docker export`** — `docker save` archives a complete **image** (preserving all layers, `ENV`, `USER`, and `ENTRYPOINT`); `docker export` only dumps a **container's** flat files and strips all image metadata.
+> - **`containerd` (and `crictl`)** — The container runtime running inside each Kubernetes node that stores images and launches containers for `kubelet`. `crictl` is the CLI used inside a node to inspect `containerd`.
+> - **`kind load docker-image`** — Copies a locally built image from your host's Docker engine directly into the `containerd` image store inside your `kind` cluster nodes.
 
 On the real CKAD exam, you often won't push to Docker Hub. Instead, you'll be asked to **export an image to a `.tar` file** — and in our local lab, we also need to move our images into our `kind` Kubernetes cluster.
 

@@ -9,6 +9,14 @@ no matches for kind "CronJob" in version "batch/v1beta1"
 
 Nothing is wrong with your cluster. You just ran into **Kubernetes API evolution**—a specific competency in CKAD Domain 3 (*Observability & Maintenance*).
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **`apiVersion`** — The `<group>/<version>` header at line 1 of every Kubernetes YAML file (e.g., `batch/v1` or `networking.k8s.io/v1`) telling `kube-apiserver` which schema version to expect.
+> - **`Kind`** — The type of Kubernetes object you're defining (e.g., `Pod`, `Deployment`, `CronJob`, `Ingress`).
+> - **GA (General Availability)** — A stable, production-ready version (`v1` or `v2`) guaranteed not to break unexpectedly.
+> - **Deprecated vs. Removed** — *Deprecated* means "still works for now, stop using it"; *Removed* means the API server rejects it completely.
+> - **`--dry-run=server`** — Sends your YAML to `kube-apiserver` to validate the schema and admission rules *without* actually saving or creating anything.
+
 ---
 
 ## The Mental Model: How Kubernetes Graduates Features

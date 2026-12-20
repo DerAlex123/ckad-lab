@@ -1,6 +1,7 @@
 # Module 09 — Application Packaging with Helm & Kustomize
 
 > *CKAD Focus: Application Deployment (20% of the exam) — Helm package lifecycle & Kustomize template-free overlays.*
+> *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
@@ -31,7 +32,16 @@ Everything in `starter/` is 100% local and offline—no external repos needed!
 
 ## Part 1: Installing a Package With a Settings Sheet (Helm Install)
 
-When you run `helm install`, there's no hidden server process inside the cluster (Helm v3 killed old Tiller years ago). Your local `helm` CLI grabs the Chart's `templates/`, merges your overrides on top of `values.yaml` (priority: `--set` > `-f file.yaml` > chart `values.yaml`), applies the rendered YAML to the API server, and saves a receipt—**Revision 1**—as a Kubernetes `Secret` inside that same namespace.
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Helm** — A Kubernetes package manager (like `apt` or `brew`) that bundles multi-resource apps so you can install, configure, upgrade, and roll them back as one unit.
+> - **Chart** — A Helm package directory containing reusable YAML templates, metadata (`Chart.yaml`), and default settings (`values.yaml`).
+> - **Go Template (`{{ .Values... }}`)** — Placeholder syntax inside a Chart's `templates/` files that Helm fills in with your chosen settings before sending plain YAML to Kubernetes.
+> - **`values.yaml`** — A Chart's default settings sheet (replica count, image tag, env vars) that you can override per environment without touching the templates.
+> - **Release** — One live, named installation of a Chart inside a specific namespace (tracked as a Kubernetes `Secret` receipt).
+> - **`--set` vs. `--set-string` vs. `-f`** — Ways to override `values.yaml`: `--set` overrides one key on the CLI, `--set-string` forces a string (preventing YAML from turning `"1.0"` into the number `1`), and `-f file.yaml` loads overrides from a YAML file (priority: `--set` > `-f` > `values.yaml`).
+
+When you run `helm install`, there's no hidden server process inside the cluster (Helm v3 removed the old in-cluster Tiller server years ago). Your local `helm` CLI grabs the Chart's `templates/`, merges your overrides on top of `values.yaml` (priority: `--set` > `-f file.yaml` > chart `values.yaml`), applies the rendered YAML to the API server, and saves a receipt—**Revision 1**—as a Kubernetes `Secret` inside that same namespace.
 
 ```mermaid
 flowchart LR
@@ -95,6 +105,15 @@ kubectl -n ckad-m09-helm exec "$POD" -- python3 -c "import urllib.request; print
 
 ## Part 2: Upgrades, Value Amnesia & Time-Travel Rollbacks
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Release Revision** — An ever-increasing version number (`1`, `2`, `3`...) stamped onto each install, upgrade, or rollback of a Helm release so you keep a full audit trail.
+> - **`helm upgrade`** — Re-renders a Chart with new settings or templates, diffs every resource against the cluster, and creates the next Release Revision.
+> - **`--reuse-values` vs. `--reset-values`** — Flags controlling how `helm upgrade` treats prior overrides: `--reuse-values` merges your new flags onto the previous revision's overrides, while `--reset-values` (the default behavior when omitted) drops prior overrides and starts clean from the Chart's `values.yaml`.
+> - **`helm history`** — Displays the timeline of every revision for a release, including its status (`deployed` or `superseded`) and description.
+> - **`helm rollback`** — Restores an earlier revision's exact manifests by creating a *brand-new* revision number (for example, rolling back from Rev `2` to Rev `1` creates Rev `3`).
+> - **`helm template` / `helm lint`** — Offline safety checks: `helm template` prints the rendered YAML locally without touching the cluster, and `helm lint` checks your Chart for syntax or structural mistakes.
+
 Upgrading a Helm release isn't just changing a Deployment image—Helm diffs **every** rendered resource (ConfigMaps, Services, Deployments) and stamps a brand-new numbered receipt in the namespace.
 
 ### Before You Run It — Predict!
@@ -152,6 +171,19 @@ kubectl -n ckad-m09-helm get deploy taskpulse-api -o wide
 ---
 
 ## Part 3: Transparent Acetate Layers (Kustomize `base/` + `overlays/`)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Kustomize** — A template-free Kubernetes configuration tool built directly into `kubectl` that customizes plain YAML for multiple environments by layering patches.
+> - **`base/` vs. `overlays/`** — Folder convention where `base/` holds clean, shared YAML and `overlays/` (like `dev/`, `prod/`) holds small environment-specific tweaks on top without modifying `base/`.
+> - **`kustomization.yaml`** — The control file inside each `base/` or `overlays/` folder listing which `resources` to include and which transformations to apply.
+> - **`namePrefix`** — A Kustomize transformer that prepends a string (such as `dev-` or `prod-`) to every generated resource's name so environments never collide.
+> - **`images` override** — A `kustomization.yaml` field that swaps an image's name or tag (such as `newTag: "2.0"`) across every manifest referencing it.
+> - **`replicas` override** — A `kustomization.yaml` field that sets a Deployment's replica count—always targeting the **original `base/` name** (`taskpulse-api`), *before* `namePrefix` is added.
+> - **`configMapGenerator` (and Content Hash Suffix)** — Builds a ConfigMap from literals or files and appends a short content hash to its name (updating Deployment `configMapRef` fields automatically) so config edits trigger a rolling Pod restart.
+> - **`behavior: merge`** — Tells an overlay's `configMapGenerator` to merge its keys into an existing `base/` ConfigMap instead of failing with a duplicate-name error.
+> - **Strategic Merge Patch** — A partial YAML snippet (under `patches:`) that Kustomize merges into a matching base resource using Kubernetes's built-in schema knowledge (for example, matching containers by `name`).
+> - **`kubectl kustomize` vs. `kubectl apply -k`** — `kubectl kustomize <dir>` renders and prints the final YAML locally (preview only), while `kubectl apply -k <dir>` renders *and* applies it to your cluster.
 
 Helm is unbeatable for packaging reusable software, but Go templates (`{{ .Values... }}`) can turn simple YAML into bracket soup. **Kustomize** takes the opposite philosophy: keep **100% valid, plain Kubernetes YAML** in a `base/` folder, then place transparent **overlay sheets** (`overlays/dev/`, `overlays/prod/`) on top that tweak just what differs per environment.
 

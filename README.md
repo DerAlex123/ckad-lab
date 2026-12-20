@@ -63,6 +63,7 @@ Open the modules in order. Each one picks up the exact problem left behind by th
 
 ## Companion Guides (Keep These Bookmarked)
 
+- **[Plain-English Docker & Kubernetes Dictionary](docs/glossary.md)** — Quick lookup whenever a term from an earlier module slips your mind (every module also has inline **Vocabulary Boxes** right where new terms first appear).
 - **[How to Study & Pass CKAD](docs/study-plan.md)** — How to pace yourself, avoid forgetting yesterday's module, and know when you're truly ready to book the exam.
 - **[`kubectl` Exam Speed Cheatsheet](docs/kubectl-exam-cheatsheet.md)** — The terminal habits that turn a stressful 2-hour exam into a calm one.
 - **[API Deprecations Field Guide](docs/api-deprecations-guide.md)** — Why old YAML breaks on modern clusters and the 60-second recipe to fix it.

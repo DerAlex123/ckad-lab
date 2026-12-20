@@ -1,15 +1,23 @@
 # Module 06 — Security, RBAC, Quotas, Scheduling & CRDs
 
-> Namespace: `ckad-m06` · Time: ~3–4h · CKAD: Application Environment, Configuration and Security (25%)
+> Namespace: `ckad-m06` · Time: ~3–4h · CKAD: Application Environment, Configuration and Security (25%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
 
 ## The Problem Today
 
 In **Module 05**, you made TaskPulse observable and self-healing. Then the Security & Platform team ran a pre-launch audit and dropped four red flags on your desk:
 
 1. Any workload in `ckad-m06` can claim unlimited CPU and memory — one runaway Pod could starve the whole cluster.
-2. Pods are using the `default` ServiceAccount instead of a least-privilege identity.
+2. Pods are using the `default` ServiceAccount instead of a least-privilege identity (only the exact permissions needed, nothing more).
 3. `taskpulse-api:2.0` is running as `root` on a writable root filesystem and landing on arbitrary worker nodes.
 4. Platform engineering installed a custom **`AppRelease`** resource in the cluster, and your team needs to register `taskpulse-v2` with it.
+
+> [!NOTE]
+> **Vocabulary Box — The Three API Server Security Gates**
+> - **Authentication (AuthN)** — Gate 1 (*"Who are you?"*): Proving an identity to `kube-apiserver`, such as a human user's certificate or a Pod's ServiceAccount **JWT** (JSON Web Token — a signed digital ID card).
+> - **Authorization (AuthZ)** — Gate 2 (*"What can you touch?"*): Checking whether that verified identity has permission (via RBAC rules, covered in Part 2) to perform the requested action.
+> - **Admission Control** — Gate 3 (*"Does it obey cluster rules?"*): Final gatekeeper plugins that can auto-fill missing fields (mutating) or reject unsafe/over-budget objects (validating) before saving anything to **`etcd`** (Kubernetes' central cluster database).
+>
+> *Need a refresher on earlier terms? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 Everything in this module sits along one clean mental pipeline — the **three gates** every request must pass inside `kube-apiserver` before touching `etcd`:
 
@@ -38,10 +46,18 @@ Notice `ckad-lab-worker` is labeled `tier=frontend` and `ckad-lab-worker2` is la
 
 ## Part 1: Namespace Fire Code — `LimitRange`, `ResourceQuota` & QoS
 
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 1**
+> - **`resources.requests`** — The minimum CPU and memory guaranteed to a container; `kube-scheduler` uses this number to pick a node with enough room.
+> - **`resources.limits`** — The hard ceiling a container can never cross: hit a CPU limit and the container slows down (*throttled*); hit a memory limit and the kernel kills it (`OOMKilled`, Exit `137`).
+> - **QoS Class (`Guaranteed`, `Burstable`, `BestEffort`)** — *Quality of Service* priority tier Kubernetes assigns every Pod to decide who gets evicted first if a node runs low on RAM: **`Guaranteed`** (`requests == limits` on all CPU & memory → evicted *last*), **`Burstable`** (some requests/limits set, not all equal → evicted *second*), **`BestEffort`** (none set → evicted *first*).
+> - **`LimitRange`** — A namespace rule that stamps default `requests` and `limits` onto any container that omits them (and can enforce per-container min/max sizes).
+> - **`ResourceQuota`** — A namespace-wide budget capping the *combined total* of objects (like max Pods) and CPU/memory requests and limits across all workloads in that namespace.
+
 Think of **Admission & Quotas** as the **building's fire code** for a namespace:
 - **`requests`** are the minimum CPU/memory guaranteed to a container (used by `kube-scheduler` to pick a node with room). **`limits`** are the hard cgroup ceiling — hit your CPU limit and you get *throttled*; hit your memory limit and you get *`OOMKilled`* (Exit `137`, just like Module 05!).
 - Based on requests/limits, Kubernetes assigns every Pod a **QoS class** controlling eviction order under memory pressure: **`Guaranteed`** (`requests == limits` for all CPU & memory → evicted *last*), **`Burstable`** (some requests/limits set, not all equal → evicted *second*), or **`BestEffort`** (none set → evicted *first*).
-- **`LimitRange`** (mutating + validating) stamps default `requests` and `limits` onto any container that forgets them. **`ResourceQuota`** (validating) caps the *combined total* across the entire namespace.
+- **`LimitRange`** (mutating — auto-fills missing values — + validating) stamps default `requests` and `limits` onto any container that forgets them. **`ResourceQuota`** (validating — accepts or rejects) caps the *combined total* across the entire namespace.
 
 > **Before You Run It — Predict!**
 > Suppose you create a `ResourceQuota` capping `requests.cpu` and `limits.memory` in `ckad-m06`, and then a teammate deploys a Pod with **no `resources:` block at all**.
@@ -95,6 +111,17 @@ Everything in `ns-quota` currently reads `0` used. Keep an eye on it — you'll 
 ---
 
 ## Part 2: AuthN & AuthZ — Who Are You and What Can You Touch?
+
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 2**
+> - **`ServiceAccount` (`sa`)** — A Kubernetes identity badge assigned to Pods (rather than humans) so workloads can authenticate to `kube-apiserver` using a short-lived token.
+> - **`automountServiceAccountToken`** — A boolean setting on a Pod or ServiceAccount (`true` by default) that controls whether Kubernetes automatically mounts an API token inside the container; set it to `false` if a Pod never calls the Kubernetes API.
+> - **RBAC** — *Role-Based Access Control*: Kubernetes' deny-by-default, purely additive permission system that grants explicit actions (`verbs`) on objects (`resources`) to identities.
+> - **`Role` vs. `ClusterRole`** — Rulebooks defining allowed permissions: a **`Role`** applies inside a single namespace, while a **`ClusterRole`** applies cluster-wide (or acts as a reusable permission template).
+> - **`RoleBinding` vs. `ClusterRoleBinding`** — Connectors that assign a `Role` or `ClusterRole` to a user, group, or `ServiceAccount`: a **`RoleBinding`** grants permissions *only inside its own namespace* (even when referencing a `ClusterRole`), while a **`ClusterRoleBinding`** grants them across every namespace.
+> - **`apiGroups` (`""` = core group)** — The API category a resource lives in for RBAC rules; core resources (`pods`, `services`, `secrets`, `configmaps`) use the empty string `""` (never `"core"`), while Deployments use `"apps"`.
+> - **`verbs`** — The specific actions an RBAC rule allows on a resource, such as `get` (read one), `list` (read all), `watch` (stream changes), `create`, `update`, `patch`, or `delete`.
+> - **`kubectl auth can-i --as=...`** — Kubernetes' built-in permission checker that returns `yes` or `no` while impersonating another identity (e.g., `--as=system:serviceaccount:ckad-m06:taskpulse-sa`).
 
 When a Pod talks to the Kubernetes API, it proves its identity (**AuthN**) using a projected JWT token from its **`ServiceAccount`** (mounted at `/var/run/secrets/kubernetes.io/serviceaccount/token`). Then **RBAC (AuthZ)** checks whether any binding grants that identity the requested `(apiGroup, resource, verb)`. RBAC is **deny-by-default** and **purely additive** — there are no "deny" rules.
 
@@ -164,6 +191,17 @@ kubectl auth can-i get secrets --as="$SA" -n ckad-m06   # no
 ---
 
 ## Part 3: Locked-Down Badges, Read-Only Desks & Node Placement
+
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 3**
+> - **`SecurityContext` (Pod vs. Container)** — The security rules for a workload: **Pod-level** sets defaults for every container plus shared volume ownership (`fsGroup`), while **Container-level** adds per-container locks (`readOnlyRootFilesystem`, `allowPrivilegeEscalation`, `capabilities`).
+> - **`runAsNonRoot`** — Forces `kubelet` to refuse starting a container if its process tries to run as Linux `root` (User ID `0`).
+> - **`runAsUser`** — Sets the exact numeric Linux User ID (`UID`, e.g., `1000`) the container runs under (while **`fsGroup`** sets the Linux Group ID, `GID`, that owns mounted volumes like `/data`).
+> - **`readOnlyRootFilesystem`** — Makes the container's main OS filesystem (`/`) strictly read-only so attackers can't alter binaries or drop scripts; the app can only write inside explicitly mounted volumes like `emptyDir`.
+> - **`allowPrivilegeEscalation`** — Setting this to `false` blocks a process from ever gaining more privileges than its parent process (such as via Linux `setuid` binaries).
+> - **Linux `capabilities` (`drop: ["ALL"]`)** — Individual slices of `root` power built into the Linux kernel (like raw networking or changing file owners); `drop: ["ALL"]` strips away every unneeded kernel power by default.
+> - **`nodeAffinity` (`requiredDuringSchedulingIgnoredDuringExecution`)** — Label rules that *attract* Pods onto specific nodes; `requiredDuringSchedulingIgnoredDuringExecution` is a hard rule at scheduling time (the Pod stays `Pending` if no node matches, but isn't evicted if a node's label changes later).
+> - **Taint & Toleration** — A **taint** placed on a node *repels* Pods unless they declare a matching **toleration** (remember: a toleration only *allows* a Pod onto that node — it does not force it there!).
 
 Containers share the host Linux kernel, so running as `root` with a writable filesystem turns any app bug into a disaster. Think of **`securityContext`** as giving a contractor a **locked-down non-admin badge** (`runAsNonRoot: true`, `runAsUser: 1000`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`) and a **read-only desk** (`readOnlyRootFilesystem: true`) — plus **one approved locking inbox** (`emptyDir` mounted at `/data` with `fsGroup: 1000`) so they can still save TaskPulse tasks without touching the OS.
 
@@ -268,6 +306,13 @@ kubectl -n ckad-m06 describe resourcequota ns-quota
 ---
 
 ## Part 4: Teaching Kubernetes a Brand-New Noun — CRDs (`AppRelease`)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms in Part 4**
+> - **CRD (Custom Resource Definition)** — An extension blueprint that teaches `kube-apiserver` a brand-new object type (like `AppRelease`) plus a validation schema (OpenAPI v3) so `kubectl` handles it like a native object.
+> - **Custom Resource (CR)** — An actual instance of a CRD you create in the cluster (for example, your `AppRelease` object named `taskpulse-v2`).
+> - **Operator** — A CRD paired with a custom controller running in the cluster that continuously watches Custom Resources and automates real operations (like database backups or app releases) to match their desired state.
+> - **`kubectl explain`** — Prints live, field-by-field documentation for any built-in object or installed CRD straight from the API server (e.g., `kubectl explain apprelease.spec`).
 
 A **CustomResourceDefinition (`CRD`)** teaches Kubernetes a brand-new noun (`AppRelease`) plus a strict grammar checker (an OpenAPI v3 schema) so `kubectl get`, `describe`, and `explain` treat it like a native object. Pair a CRD with a custom controller watching and reconciling it, and you have an **Operator**.
 

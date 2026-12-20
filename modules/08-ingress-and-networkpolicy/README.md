@@ -1,6 +1,7 @@
 # Module 08 — Ingress Routing & Zero-Trust NetworkPolicies (Calico)
 
 > *CKAD Focus: Services & Networking (20% of the exam) — `networking.k8s.io/v1` Ingress routing & live CNI-enforced NetworkPolicies.*
+> *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
@@ -35,6 +36,17 @@ Both `tester` **and** `rogue` walked straight into `api-svc`. Let's put a concie
 ---
 
 ## Part 1: The Smart Hotel Concierge (Layer 7 `Ingress`)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **Layer 4 (L4 — TCP/UDP) vs. Layer 7 (L7 — HTTP/HTTPS)** — Network layers: **L4** (`Service`) only sees IP addresses and port numbers, while **L7** (`Ingress`) understands HTTP hostnames, URL paths, and headers.
+> - **`Ingress`** — A Kubernetes YAML object (`networking.k8s.io/v1`) defining L7 HTTP/HTTPS routing rules (for example, sending `/api` to `api-svc` and `/` to `frontend-svc`).
+> - **Ingress Controller (Traefik)** — The reverse-proxy Pod running in the cluster that reads `Ingress` rules and routes live traffic; without a controller (**Traefik** here), an `Ingress` object does nothing.
+> - **`ingressClassName`** — A field on your `Ingress` (here `traefik`) telling Kubernetes *which* Ingress Controller should enforce those rules.
+> - **HTTP `Host` Header** — Metadata sent by browsers (or `curl -H "Host: taskpulse.local"`) naming the website domain requested, allowing one IP/port to serve multiple apps.
+> - **`pathType` (`Prefix` vs. `Exact`)** — Controls URL path matching: `Prefix` matches whole `/`-separated segments (`/api` matches `/api/tasks`, not `/apiv2`), while `Exact` matches character-for-character only.
+> - **TLS Termination** — Decrypting incoming HTTPS traffic at the Ingress Controller using a certificate stored in a `kubernetes.io/tls` Secret, then forwarding plain HTTP to backend Pods.
+> - **Gateway API (`Gateway` / `HTTPRoute`)** — The modern evolution of `Ingress` (`gateway.networking.k8s.io/v1`) that splits cluster infrastructure (`GatewayClass`/`Gateway`) from app routing (`HTTPRoute`) with native header matching and canary weights.
 
 Services operate at **Layer 4 (TCP/UDP)**—they only see IP addresses and port numbers, so they have no idea what HTTP `Host` header or URL path a browser asked for.
 
@@ -95,6 +107,15 @@ One hostname, one port—yet `/api` hands back TaskPulse JSON while `/` serves t
 
 ## Part 2: Keycard Doors in an Unlocked Building (`default-deny-all`)
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **CNI (Container Network Interface — Calico)** — The cluster network plugin that gives Pods IP addresses and actually enforces firewall rules; without a policy-aware CNI like **Calico**, `NetworkPolicy` objects are silently ignored.
+> - **`NetworkPolicy`** — A namespaced Pod-level firewall (`networking.k8s.io/v1`) controlling which Pods or namespaces are allowed to talk to selected Pods.
+> - **Default-Open vs. Default-Deny** — Kubernetes starts **default-open** (every Pod can talk freely); the instant *any* `NetworkPolicy` selects a Pod for a direction, that direction flips to **default-deny** (everything blocked unless explicitly allowed).
+> - **`policyTypes` (`Ingress` vs. `Egress`)** — Which traffic direction(s) a policy locks down: **`Ingress`** governs *incoming* connections to the selected Pods, and **`Egress`** governs *outgoing* connections leaving them.
+> - **Additive (Union) Rules** — `NetworkPolicy` has no "deny" syntax; when multiple policies select the same Pod, their allow lists combine with logical **OR** (order never matters).
+> - **`conntrack` (Stateful Replies)** — Linux's built-in connection tracker that remembers permitted connections and automatically lets return/reply packets flow back without needing a separate reverse rule.
+
 Now let's stop `rogue`. Imagine `ckad-m08` is an office building where **every door starts completely unlocked**—any Pod can walk into any room (`Ingress`) or walk out to anywhere (`Egress`).
 
 A **`NetworkPolicy`** (`networking.k8s.io/v1`) installs **keycard locks** enforced directly by our CNI (**Calico**). Memorize how these locks behave:
@@ -154,6 +175,12 @@ It hung until timeout! Firewalls like Calico silently **DROP** unauthorized pack
 
 ## Part 3: Reconnecting the Phonebook (`allow-dns-egress`)
 
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **CoreDNS Port 53 (UDP & TCP)** — The standard DNS port used by CoreDNS in `kube-system`; locking down `Egress` breaks name lookups until you allow both **UDP 53** (standard queries) and **TCP 53** (large DNS responses).
+> - **`namespaceSelector`** — A `NetworkPolicy` peer selector that allows traffic to or from *all Pods* inside any namespace carrying matching labels.
+> - **`kubernetes.io/metadata.name`** — An immutable label Kubernetes automatically puts on every namespace (matching the namespace's own name, such as `kube-system` or `traefik`) so `namespaceSelector` can target it reliably.
+
 > **Wait—why did DNS break the moment we added a default-deny Egress policy?**
 > Because CoreDNS is just another Pod running in namespace `kube-system`! Before `tester` can even try to open a TCP connection to `api-svc`, it has to send a **UDP (or TCP) port 53** query *out* of the Pod to CoreDNS. When you locked Egress on every Pod in `ckad-m08`, you cut the phone line to the office phonebook!
 
@@ -192,6 +219,12 @@ Calico merged `allow-dns-egress` additively with `default-deny-all`: DNS flows, 
 ---
 
 ## Part 4: Zero-Trust Keycards (And the Two Biggest CKAD Traps!)
+
+> [!NOTE]
+> **Vocabulary Box — New Terms Here**
+> - **`podSelector`** — Selects which Pods a `NetworkPolicy` locks down (or which peer Pods in the *same* namespace are allowed to connect); an empty `{}` selects every Pod in the namespace.
+> - **YAML List Dash (`-`) AND vs. OR** — Under `from:` or `to:`, placing `podSelector` and `namespaceSelector` under **one `-`** means logical **AND** (matching Pod *inside* that namespace), while placing them under **two separate `-` dashes** means logical **OR** (either rule matches).
+> - **DNAT (Destination Network Address Translation)** — Packet rewriting done by `kube-proxy` *before* traffic reaches a Pod's Calico interface, turning Service port `80` into container port `8080`—which is why Calico rules must specify the **Pod's `containerPort` (`8080`)**, not Service port `80`.
 
 Now we only want to hand out **three exact keycards**—leaving `rogue` locked out in the hallway forever:
 
