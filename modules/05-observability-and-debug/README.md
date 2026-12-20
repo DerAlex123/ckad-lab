@@ -13,7 +13,7 @@ To make matters worse, your pager just went off: four broken Pods are failing in
 Seed `ckad-m05` with the four broken Pods, wait ~5–10 seconds for their symptoms to show up, and take a first look:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/05-observability-and-debug
+cd ~/ckad-lab/modules/05-observability-and-debug
 ./setup.sh
 sleep 8
 kubectl -n ckad-m05 get pods

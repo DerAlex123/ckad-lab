@@ -18,7 +18,7 @@ Today you'll hire a smart hotel concierge (**Traefik Ingress**) for the front do
 Seed namespace `ckad-m08` with `frontend`, `api`, `tester` (`role=frontend`), and `rogue` (`role=rogue`):
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/08-ingress-and-networkpolicy
+cd ~/ckad-lab/modules/08-ingress-and-networkpolicy
 ./setup.sh
 ```
 

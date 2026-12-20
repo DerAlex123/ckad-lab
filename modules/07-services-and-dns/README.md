@@ -17,7 +17,7 @@ Today you'll give TaskPulse stable phone numbers, wire up the cluster phonebook,
 Run the setup script to spin up `ckad-m07` (`taskpulse-api` with 2 replicas + two broken Services) and `ckad-m07-client` (`dns-client`):
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/07-services-and-dns
+cd ~/ckad-lab/modules/07-services-and-dns
 ./setup.sh
 ```
 

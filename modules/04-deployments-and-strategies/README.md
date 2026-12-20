@@ -13,7 +13,7 @@ There's just one catch: if you run bare Pods, upgrading means deleting the old P
 Run `setup.sh` to create namespace `ckad-m04` and seed the baseline Blue environment you'll need in Part 2:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/04-deployments-and-strategies
+cd ~/ckad-lab/modules/04-deployments-and-strategies
 ./setup.sh
 kubectl -n ckad-m04 get deploy,rs,pods,svc --show-labels
 ```

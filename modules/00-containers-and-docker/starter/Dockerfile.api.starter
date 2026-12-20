@@ -1,5 +1,5 @@
 # Starter Dockerfile for taskpulse-api
-# Build context: /home/antigravity/ckad-lab/app/api
+# Build context: ~/ckad-lab/app/api
 #
 # Complete each TODO below. Do NOT hardcode APP_VERSION as a fixed literal in ENV—
 # bridge it from a build-time ARG so both 1.0 and 2.0 can be built from one Dockerfile.

@@ -4,6 +4,7 @@ set -euo pipefail
 
 export PATH="$HOME/.local/bin:$PATH"
 MOD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LAB_ROOT="$(cd "$MOD_DIR/../.." && pwd)"
 
 echo "=== Preparing Module 00: Containers & Docker ==="
 
@@ -23,7 +24,7 @@ done
 echo "  -> Cleared previous taskpulse-* local image tags and /tmp/taskpulse-api-1.0.tar."
 echo "  -> Starter templates are in: $MOD_DIR/starter/"
 echo "  -> Application source code is in:"
-echo "       /home/antigravity/ckad-lab/app/api/server.py"
-echo "       /home/antigravity/ckad-lab/app/worker/worker.py"
+echo "       $LAB_ROOT/app/api/server.py"
+echo "       $LAB_ROOT/app/worker/worker.py"
 echo ""
-echo "Ready! Open README.md and complete Exercises 1-5, then run ./verify.sh"
+echo "Ready! Open README.md and complete Missions 1-4, then run ./verify.sh"

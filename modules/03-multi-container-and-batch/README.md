@@ -17,7 +17,7 @@ None of these belong inside a single bare Pod or a hacked-up bash loop inside `s
 
 > **Initialize your workspace** (`ckad-m03` namespace):
 > ```bash
-> cd /home/antigravity/ckad-lab/modules/03-multi-container-and-batch
+> cd ~/ckad-lab/modules/03-multi-container-and-batch
 > ./setup.sh
 > ```
 > Starter YAML files with `# TODO:` markers live in `starter/`, or scaffold Jobs and CronJobs in seconds with `--dry-run=client -o yaml`.
@@ -257,7 +257,7 @@ kubectl -n ckad-m03 logs job/manual-report
 Run the automated verifier (it verifies `seed-data`, `api`, `log-shipper` — classic OR native! — seeded tasks, shipped logs, DaemonSet across workers, 4/4 Job completions, and all CronJob settings):
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/03-multi-container-and-batch
+cd ~/ckad-lab/modules/03-multi-container-and-batch
 ./verify.sh
 ```
 

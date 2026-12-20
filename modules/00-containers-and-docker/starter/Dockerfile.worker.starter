@@ -1,5 +1,5 @@
 # Starter Dockerfile for taskpulse-worker
-# Build context: /home/antigravity/ckad-lab/app/worker
+# Build context: ~/ckad-lab/app/worker
 #
 # Complete each TODO below. Use ENTRYPOINT + CMD so Kubernetes Pods, Jobs,
 # and CronJobs can override only the CLI flags (via spec.containers[].args).

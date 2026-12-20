@@ -18,7 +18,7 @@ If you copy-paste your YAML files into three folders, someone *will* update a pr
 Reset the three target namespaces (`ckad-m09-helm`, `ckad-m09-dev`, and `ckad-m09-prod`) and peek at the local starter chart and Kustomize tree:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/09-helm-and-kustomize
+cd ~/ckad-lab/modules/09-helm-and-kustomize
 ./setup.sh
 
 find starter -maxdepth 4 -type f | sort

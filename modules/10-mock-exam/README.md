@@ -20,7 +20,7 @@ A 2-hour exam with 16 tasks averages **7.5 minutes per question**, so your bigge
 ## Boot the Exam Environment
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/10-mock-exam
+cd ~/ckad-lab/modules/10-mock-exam
 ./start-exam.sh
 ```
 

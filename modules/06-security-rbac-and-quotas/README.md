@@ -26,7 +26,7 @@ flowchart LR
 Initialize `ckad-m06`, confirm the worker node labels (`tier=frontend` vs `tier=backend`), and inspect the intentionally insecure example manifest:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/06-security-rbac-and-quotas
+cd ~/ckad-lab/modules/06-security-rbac-and-quotas
 ./setup.sh
 kubectl get nodes -L tier
 cat starter/taskpulse-insecure.yaml

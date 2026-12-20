@@ -31,7 +31,7 @@ Today we plug three separate attachments into the **exact same `taskpulse-api:1.
 
 > **Initialize your workspace** (`ckad-m02` namespace):
 > ```bash
-> cd /home/antigravity/ckad-lab/modules/02-config-secrets-storage
+> cd ~/ckad-lab/modules/02-config-secrets-storage
 > ./setup.sh
 > ```
 > Take a quick look at what [../../app/api/server.py](../../app/api/server.py) already knows how to read: `APP_ENV`, `/etc/taskpulse/message.txt`, `API_TOKEN`, and `/data/tasks.json`. All we have to do is wire them in!
@@ -259,7 +259,7 @@ HTTP 201 and a clean JSON task saved right on disk — zero permission errors!
 Run the automated verifier (it checks the ConfigMap, Secret, Bound PVC, live `/` and `/secret-check` responses, and performs a live `POST /tasks` + `GET /tasks` write test):
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/02-config-secrets-storage
+cd ~/ckad-lab/modules/02-config-secrets-storage
 ./verify.sh
 ```
 

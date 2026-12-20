@@ -32,7 +32,7 @@ Think of a **Pod** as a **shared apartment** for one or more tightly coupled con
 
 > **Initialize your workspace first** (this verifies your Module 00 images are loaded and creates a fresh `ckad-m01` namespace):
 > ```bash
-> cd /home/antigravity/ckad-lab/modules/01-pods-and-kubectl-speed
+> cd ~/ckad-lab/modules/01-pods-and-kubectl-speed
 > ./setup.sh
 > ```
 > **Exam Speed Setup:** In the 2-hour CKAD exam, nobody writes Pod YAML from scratch. Set these two shell shortcuts right now (they work on the real exam too!):
@@ -210,7 +210,7 @@ Confirm both `taskpulse-api` (`Running`) and `taskpulse-check` (`Completed` or `
 Run the automated verifier to check your namespace, Pod specs, labels, annotation, live HTTP response, one-shot `Succeeded` phase, and `/tmp/m01-pods.txt`:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/01-pods-and-kubectl-speed
+cd ~/ckad-lab/modules/01-pods-and-kubectl-speed
 ./verify.sh
 ```
 

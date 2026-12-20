@@ -29,7 +29,7 @@ Forget the myth that a container is a "tiny VM." **A container is just a normal 
 
 > **Before we touch anything**, spin up a clean workspace for Module 00:
 > ```bash
-> cd /home/antigravity/ckad-lab/modules/00-containers-and-docker
+> cd ~/ckad-lab/modules/00-containers-and-docker
 > ./setup.sh
 > ```
 > **Golden rule of the lab:** Build everything yourself using the templates in `starter/`. Save `solution/solution.md` until *after* `./verify.sh` goes green!
@@ -73,7 +73,7 @@ USER 1000
 
 ### Mission 1: Author `Dockerfile.api` & Build `1.0` and `2.0`
 
-Copy `starter/Dockerfile.api.starter` to `Dockerfile.api` right here in this module directory, fill in the TODOs, and build **two** images using the build context `../../app/api` (`/home/antigravity/ckad-lab/app/api`):
+Copy `starter/Dockerfile.api.starter` to `Dockerfile.api` right here in this module directory, fill in the TODOs, and build **two** images using the build context `../../app/api` (`~/ckad-lab/app/api`):
 
 - **Image tags:** `taskpulse-api:1.0` (default version) and `taskpulse-api:2.0` (built with `--build-arg APP_VERSION=2.0`)
 - **Base image:** `python:3.12-alpine`
@@ -239,7 +239,7 @@ Seeing all three `taskpulse-*` images in `crictl images` proves they're sitting 
 Run the automated verifier to check all 3 local images, numeric UID `1000`, `APP_VERSION` env vars, the `/tmp/taskpulse-api-1.0.tar` archive, and the `kind` worker node image store:
 
 ```bash
-cd /home/antigravity/ckad-lab/modules/00-containers-and-docker
+cd ~/ckad-lab/modules/00-containers-and-docker
 ./verify.sh
 ```
 
