@@ -21,7 +21,7 @@ assert_eq "Calico CNI DaemonSet has 3 ready pods" "$calico_ready" "3" "Check: ku
 
 # 3. CoreDNS
 coredns_ready="$(kubectl -n kube-system get deploy coredns -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)"
-assert_not_empty "CoreDNS deployment has ready replicas" "$coredns_ready" "Check: kubectl -n kube-system get pods -l k8s-app=kube-dns"
+assert_cmd "CoreDNS deployment has ready replicas (got: ${coredns_ready:-0})" "[[ ${coredns_ready:-0} -ge 1 ]]" "Check: kubectl -n kube-system get pods -l k8s-app=kube-dns"
 
 # 4. Traefik Ingress
 traefik_ready="$(kubectl -n traefik get deploy traefik -o jsonpath='{.status.readyReplicas}' 2>/dev/null || echo 0)"
