@@ -626,6 +626,7 @@ kubectl -n ckad-m03 logs job/taskpulse-batch
 >   - **`Forbid`** — skip the new tick until the previous Job finishes (prevents duplicate overlapping runs!).
 >   - `Replace` — cancel the currently running Job and start a brand-new one.
 > - **`successfulJobsHistoryLimit` / `failedJobsHistoryLimit`** — How many finished (succeeded or failed) Jobs Kubernetes retains so you can inspect their logs before auto-deleting older ones (defaults: `3` and `1`).
+> - **`startingDeadlineSeconds`** — Optional CronJob safety window (in seconds) specifying how late a missed scheduled run may still start before Kubernetes skips it.
 > - **`--from=cronjob/<name>`** — A `kubectl create job` flag that immediately triggers a one-off manual Job from an existing CronJob's `jobTemplate` — lets you test a CronJob right now without waiting for the clock!
 
 ### Deep Dive: Cron Schedule Syntax & The "Russian Nesting Doll" Structure
@@ -647,14 +648,42 @@ First, why use a Kubernetes **CronJob** instead of installing Linux `cron` insid
 - `"0 2 * * *"` → Every day at 02:00 UTC.
 - `"30 9 * * 1"` → Every Monday at 09:30 UTC.
 
+> **Exam Trap — Minute vs. Hour Column (`* */2` vs. `*/2`):**
+> A classic under-pressure mistake is putting `*/2` in the *second* (hour) field while leaving `*` in the *first* (minute) field — which accidentally launches a brand-new Job **every single minute** during hours 0, 2, 4, 6, …!
+> ```yaml
+> ❌ Broken — runs EVERY MINUTE (60 times/hour!) during even hours (00:00..00:59, 02:00..02:59...)
+> schedule: "* */2 * * *"
+>
+> ✅ Fixed — runs every 2 minutes (put */2 in field 1 = minute!)
+> schedule: "*/2 * * * *"
+>
+> ✅ Fixed — runs once every 2 hours at :00 (pin minute to 0!)
+> schedule: "0 */2 * * *"
+> ```
+
 #### Understanding CronJob's 3-Layer Nesting ("Russian Nesting Dolls")
 
 A CronJob creates a **Job**, which creates a **Pod** — so its YAML has three nested `spec:` layers. Once you see this visual, it's easy to keep straight:
 
 ```text
-  CronJob   (spec: schedule, concurrencyPolicy, successfulJobsHistoryLimit, failedJobsHistoryLimit)
-     └── jobTemplate   (spec: optional Job settings like backoffLimit)
+  CronJob   (spec: schedule, concurrencyPolicy, startingDeadlineSeconds, successfulJobsHistoryLimit, failedJobsHistoryLimit)
+     └── jobTemplate   (spec: Job settings like backoffLimit, activeDeadlineSeconds)
             └── template   (spec: Pod restartPolicy + containers[])
+```
+
+#### Safety Deadlines: `activeDeadlineSeconds` & `startingDeadlineSeconds`
+
+Two deadline knobs show up frequently on the CKAD exam — notice *which* `spec:` layer each one lives in:
+- **`startingDeadlineSeconds`** *(on CronJob `spec:`)* — If a scheduled run is delayed (for example, controller downtime or `Forbid` overlap), this sets the max number of seconds after the scheduled time that the CronJob will still launch it; past this window, the missed run is skipped.
+- **`activeDeadlineSeconds`** *(on `jobTemplate.spec:` or a standalone Job `spec:`)* — Hard wall-clock timeout for a running Job. If a buggy or runaway container hangs and never exits on its own, Kubernetes forcibly terminates the Job's Pods and marks the Job `Failed` (`DeadlineExceeded`) once this timer expires!
+
+```yaml
+spec:
+  schedule: "*/2 * * * *"
+  startingDeadlineSeconds: 30    # Skip a missed scheduled tick if >30s late (CronJob level)
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 60  # Hard timeout: kill any runaway Job container after 60s! (Job level)
 ```
 
 ### Annotated Worked Example: Complete CronJob YAML for `demo-digest`

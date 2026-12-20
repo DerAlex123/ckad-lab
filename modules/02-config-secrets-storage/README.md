@@ -678,6 +678,89 @@ kubectl -n ckad-m02 exec taskpulse-api -- cat /data/tasks.json; echo
 
 ---
 
+## CKAD Bonus Patterns: Downward API, Projected Volumes & the Volume-Mount Overwrite Trap
+
+Before you run `./verify.sh`, lock in three compact volume & config patterns that show up regularly on the CKAD exam (no extra lab steps required — just read and keep these YAML shapes handy!):
+
+> [!NOTE]
+> **Vocabulary Box — Advanced Config & Volume Patterns**
+> - **Downward API (`fieldRef`)** — Lets a Pod expose its own live Kubernetes metadata (such as `metadata.name`, `metadata.namespace`, or `status.podIP`) to containers as environment variables or mounted files without calling the Kubernetes API.
+> - **Projected Volume (`projected`)** — A single Pod volume that combines multiple read-only sources (ConfigMaps, Secrets, Downward API fields, ServiceAccount tokens) into **one** clean directory inside the container.
+> - **`subPath`** — A `volumeMounts[]` option that mounts one single file or subfolder from a volume into a container path *without* hiding pre-existing files in the target directory (trade-off: disables live ConfigMap/Secret file updates).
+
+### 1. Injecting Pod Metadata with the Downward API (`valueFrom.fieldRef`)
+
+Need your container to know its own Pod name, Namespace, or IP address for structured logs or tracing? Pull them straight from the Pod object via `valueFrom.fieldRef`:
+
+```yaml
+env:
+  - name: POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name       # Injects the Pod's own name
+  - name: POD_NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace  # Injects the Pod's namespace (e.g. ckad-m02)
+  - name: POD_IP
+    valueFrom:
+      fieldRef:
+        fieldPath: status.podIP        # Injects the Pod's assigned cluster IP
+```
+
+### 2. Merging ConfigMap + Secret Into One Folder (`projected` Volume)
+
+Instead of juggling multiple `volumeMounts`, a **`projected`** volume layers several read-only sources into one target directory (e.g., `/etc/app-config` containing both `message.txt` and `api-token`):
+
+```yaml
+spec:
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      volumeMounts:
+        - name: all-config
+          mountPath: /etc/app-config   # Holds files from BOTH sources below!
+          readOnly: true
+  volumes:
+    - name: all-config
+      projected:
+        sources:
+          - configMap:
+              name: taskpulse-config
+              items:
+                - key: message.txt
+                  path: message.txt    # -> /etc/app-config/message.txt
+          - secret:
+              name: taskpulse-secret
+              items:
+                - key: api-token
+                  path: token          # -> /etc/app-config/token
+```
+
+### 3. Exam Trap: Mounting a Volume Over an Existing Directory Wipes Out Image Files!
+
+In Linux, mounting an empty volume (like `emptyDir` or a fresh PVC) onto an existing folder **completely shadows everything baked into the container image under that path**. For example, many images like `nginx` expect `/var/log/nginx/` to already exist inside `/var/log`:
+
+```yaml
+❌ Broken — mounting emptyDir onto /var/log hides /var/log/nginx (and every other image file in /var/log)!
+volumeMounts:
+  - name: shared-logs
+    mountPath: /var/log
+
+✅ Fixed — mount to a dedicated subfolder so existing image directories stay intact
+volumeMounts:
+  - name: shared-logs
+    mountPath: /var/log/nginx          # Or a fresh path like /var/log/taskpulse
+
+✅ Fixed (single-file ConfigMap mount) — use subPath so existing files in /etc/nginx remain visible
+volumeMounts:
+  - name: nginx-cfg
+    mountPath: /etc/nginx/conf.d/custom.conf
+    subPath: custom.conf               # Mounts ONLY this file; doesn't hide sibling files!
+```
+
+---
+
 ## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier (it checks your ConfigMap, Secret, Bound PVC, live `/` and `/secret-check` responses, and performs a live `POST /tasks` + `GET /tasks` write test):

@@ -790,6 +790,78 @@ kubectl -n ckad-m04 scale deploy/taskpulse-canary --replicas=1
 
 ---
 
+## CKAD Bonus Primitives: Auto-Scaling (`HPA`) & Safe Evictions (`PodDisruptionBudget`)
+
+Deployments keep a fixed replica count healthy — but two closely related CKAD primitives make Deployments resilient under real traffic spikes and cluster maintenance (reference-only bonus here; not graded by `./verify.sh`):
+
+> [!NOTE]
+> **Vocabulary Box — Auto-Scaling & Disruption Guardrails**
+> - **`HorizontalPodAutoscaler` (`HPA`, `autoscaling/v2`)** — A controller that watches live Pod metrics (like average CPU or memory utilization) and automatically adjusts a Deployment's `spec.replicas` between `minReplicas` and `maxReplicas`.
+> - **`PodDisruptionBudget` (`PDB`, `policy/v1`, `minAvailable` / `maxUnavailable`)** — A safety floor limiting how many matching Pods may be evicted at the same time during **voluntary** disruptions (set **either** `minAvailable` **or** `maxUnavailable` — never both!).
+
+### 1. Auto-Scaling Deployments with `HorizontalPodAutoscaler` (`HPA`)
+
+Instead of manually running `kubectl scale` at 2 AM, an `HPA` periodically queries the cluster's **Metrics Server** and scales your Deployment up when load rises and back down when traffic subsides.
+
+**Two mandatory prerequisites (classic CKAD exam gotcha!):**
+1. **Metrics Server** must be running in the cluster so `kubectl top pods` works.
+2. Every container in the target Deployment **must define `resources.requests.cpu`** (e.g., `cpu: 100m`). Without CPU `requests`, Kubernetes has no denominator to calculate `%` utilization — and `kubectl get hpa` stays stuck showing **`TARGETS: <unknown>/70%`**!
+
+```bash
+# Fastest CKAD imperative generator (add --dry-run=client -o yaml to inspect or tweak!)
+kubectl autoscale deploy taskpulse-api --cpu-percent=70 --min=2 --max=6 --dry-run=client -o yaml
+```
+
+```yaml
+apiVersion: autoscaling/v2          # Always use autoscaling/v2 (v1 is legacy!)
+kind: HorizontalPodAutoscaler
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m04
+spec:
+  scaleTargetRef:                   # Which workload controller to scale
+    apiVersion: apps/v1
+    kind: Deployment
+    name: taskpulse-api
+  minReplicas: 2                    # Never scale below 2 Pods
+  maxReplicas: 6                    # Never scale above 6 Pods
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70    # Scale up if average CPU > 70% of requests.cpu
+```
+
+### 2. Protecting Availability During Maintenance with `PodDisruptionBudget` (`PDB`)
+
+A `PodDisruptionBudget` tells cluster administrators and maintenance tools: *"Never evict so many Pods of my app at once that we drop below our safety floor."*
+
+- **What PDB protects against:** **Voluntary** disruptions that use the Kubernetes Eviction API — such as `kubectl drain <node>`, cluster node upgrades, and cluster autoscaler scale-down.
+- **What PDB does NOT block:** **Involuntary** failures (node hardware crash, `OOMKilled`, kernel panic) or someone running a direct `kubectl delete pod`!
+
+```bash
+# Fastest CKAD imperative generator (use --min-available OR --max-unavailable, never both!)
+kubectl create pdb taskpulse-pdb --selector=app=taskpulse --min-available=2 --dry-run=client -o yaml
+```
+
+```yaml
+apiVersion: policy/v1               # Stable GA API version for PDBs
+kind: PodDisruptionBudget
+metadata:
+  name: taskpulse-pdb
+  namespace: ckad-m04
+spec:
+  minAvailable: 2                   # Keep at least 2 matching Pods healthy during drains
+  # maxUnavailable: 1               # Alternative: allow at most 1 Pod down at a time (integer or %)
+  selector:
+    matchLabels:
+      app: taskpulse                # Must match the target Pods' labels!
+```
+
+---
+
 ## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to grade all three release strategies:

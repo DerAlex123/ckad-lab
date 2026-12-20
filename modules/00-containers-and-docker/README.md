@@ -628,6 +628,30 @@ docker export <container> > archive.tar
 docker save -o /tmp/hello-notes-0.1.tar hello-notes:0.1
 ```
 
+### Exam Alert: What If the CKAD Terminal Uses `podman` Instead of `docker`?
+
+Several CKAD exam environments ship **`podman`** instead of `docker` for image-building tasks. Good news: you don't have to learn a new tool — Podman was deliberately built as a drop-in CLI clone of Docker!
+
+> [!NOTE]
+> **Vocabulary Box — Podman & Archive Formats**
+> - **`podman`** — A daemonless, rootless container engine whose CLI mirrors `docker` almost flag-for-flag (no background `dockerd` daemon required — just type `podman` where you would type `docker`).
+> - **`oci-archive` vs. `docker-archive`** — Two image tarball formats written by `podman save --format ...`. `oci-archive` writes the open OCI Image Layout (`oci-layout`, `index.json`, `blobs/`); `docker-archive` writes the classic Docker `manifest.json` tarball (and is `podman save`'s default when `--format` is omitted).
+
+| Task | `docker` Command | `podman` Equivalent |
+|---|---|---|
+| Build image | `docker build -t app:1.0 -f Dockerfile .` | `podman build -t app:1.0 -f Dockerfile .` |
+| List local images | `docker images` | `podman images` |
+| Run detached container | `docker run -d --name web -p 8080:8080 app:1.0` | `podman run -d --name web -p 8080:8080 app:1.0` |
+| List all containers | `docker ps -a` | `podman ps -a` |
+| View container logs | `docker logs web` | `podman logs web` |
+| Save as OCI tarball | `docker save -o image.tar app:1.0` | `podman save --format oci-archive -o image.tar app:1.0` |
+| Save as Docker tarball | `docker save -o image.tar app:1.0` | `podman save --format docker-archive -o image.tar app:1.0` |
+| Load image from tarball | `docker load -i image.tar` | `podman load -i image.tar` |
+
+> [!WARNING]
+> **Read the Archive Format Carefully on Exam Day!**
+> `podman save` defaults to `docker-archive` if you omit `--format`. If an exam question asks you to save an image in **OCI archive format** (`oci-archive`), you **must** pass `--format oci-archive` explicitly (`podman save --format oci-archive -o /path/image.tar <img:tag>`). Verify with `tar -tf /path/image.tar | head` — an `oci-archive` contains `oci-layout` and `index.json`.
+
 ---
 
 ### Mission 4: Step-by-Step Guide — Export an OCI Archive & Load All 3 Images Into `kind`

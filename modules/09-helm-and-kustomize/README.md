@@ -346,6 +346,43 @@ REVISION  STATUS      CHART            APP VERSION  DESCRIPTION
 
 Every change—and every rollback—is cleanly recorded in the cluster (`sh.helm.release.v1.taskpulse.v1` through `.v4`), and your Deployment is back at `3/3 Ready` running `taskpulse-api:2.0` with `APP_ENV=helm-staging`!
 
+### Real CKAD Helm Scenarios Beyond Local Charts
+
+In this lab we used an offline local chart (`./starter/taskpulse-chart`) so everything runs with zero internet dependency. On the actual CKAD exam, you will frequently run into **four extra Helm workflows** that trip candidates up under time pressure—keep these commands at your fingertips:
+
+1. **Finding Hidden or Broken Releases Across *All* Namespaces (`-A` and `--all`):**
+   Default `helm list` only shows **`deployed`** releases in your **current namespace**—meaning a crashed or stuck release in another namespace is completely invisible unless you add **`-A`** (all namespaces) and **`--all`** (all statuses, including `failed`, `pending-install`, and `pending-upgrade`)!
+   ```bash
+   helm list -A            # Shows deployed releases across every namespace
+   helm list -A --all      # Reveals failed / pending-install / uninstalled releases too!
+   ```
+
+2. **Working With Remote Chart Repositories (`repo add`, `repo update`, `search repo`):**
+   When an exam question asks you to install or upgrade a chart from a remote repository (e.g., Bitnami or an internal repo URL), always **add**, **refresh the index**, and **inspect available versions** first:
+   ```bash
+   helm repo add myrepo https://charts.example.com/repo
+   helm repo update                              # Always refresh local index before searching/installing!
+   helm search repo myrepo/nginx --versions      # Lists BOTH CHART VERSION and APP VERSION columns
+   ```
+
+3. **Critical Exam Trap — Chart `--version` ≠ App `image.tag`!**
+   Every `Chart.yaml` carries **two completely different version numbers**: `version:` (the **Helm chart package version**, passed via `--version`) and `appVersion:` (the **application version** inside the container, overridden via values like `image.tag`). Mixing them up is one of the top Helm mistakes on the exam:
+   ```bash
+   # ❌ Broken: Passing an app image tag (e.g. 1.25.0) to --version when the chart package is 15.4.0
+   #    fails with "chart ... version 1.25.0 not found"!
+   helm install web myrepo/nginx --version 1.25.0
+
+   # ✅ Fixed: Match --version to the CHART VERSION column from `helm search repo --versions`,
+   #    and use --set-string / -f to override the application's image.tag if requested!
+   helm install web myrepo/nginx -n web-ns --version 15.4.0 --set-string image.tag=1.25.0
+   ```
+
+4. **Cleanly Removing a Broken or Obsolete Release (`helm uninstall`):**
+   If a prompt asks you to delete a failed or unused Helm release (don't try deleting its Deployments manually with `kubectl`—that leaves orphaned Release Secrets behind!):
+   ```bash
+   helm uninstall <release-name> -n <namespace>
+   ```
+
 ---
 
 ## Part 3: Transparent Acetate Layers (Kustomize `base/` + `overlays/`) *(~45 min)*

@@ -216,6 +216,24 @@ Expected output:
 
 One IP (`127.0.0.1`), one port (`8080`), one hostname (`taskpulse.local`)—and Traefik cleanly splits traffic between two completely different microservices!
 
+> **When an Ingress Returns `404` on the Exam: 5-Point Triage + Checking Controller Logs**
+> If you apply an `Ingress` and `curl` hands back `404 Not Found` (or `502`/`503`), don't guess randomly—run through these **5 exact checks** in order:
+> 1. **`ingressClassName`:** Does `spec.ingressClassName` match an installed `IngressClass` (`kubectl get ingressclass`, e.g., `traefik` or `nginx`)? Leaving it blank or misspelling it means the controller ignores your Ingress completely!
+> 2. **`host`:** Does `spec.rules[].host` match the `Host:` header you're sending (e.g., `curl -H "Host: taskpulse.local" ...`)? If the exam wants wildcard/any-host access, omit `host:`.
+> 3. **`path` & `pathType`:** Check for accidental `pathType: Exact` (the classic missing-`*` CLI trap!), typos in `/api`, or missing leading `/`.
+> 4. **Backend Service name & port:** Verify `backend.service.name` matches an existing Service in the **same namespace**, and `port.number` matches the Service's **`port`** (`80`), *not* the Pod's `containerPort` (`8080`)!
+> 5. **Ready `EndpointSlices` behind the Service:** Even a perfect Ingress fails if the Service selector matches zero Ready Pods! Check with `kubectl -n <ns> get endpointslice -l kubernetes.io/service-name=<svc>` (or `kubectl -n <ns> describe svc <svc>`).
+>
+> **Pro Exam Tip — Read the Ingress Controller's Own Logs!**
+> When `kubectl describe ingress` looks fine but traffic still fails, the controller Pod's logs tell you *why* it rejected a rule, missed a Service, or hit a rewrite/TLS error:
+> ```bash
+> # In this lab (Traefik):
+> kubectl -n traefik logs deploy/traefik --tail=50
+>
+> # In exam clusters running NGINX Ingress Controller:
+> kubectl -n ingress-nginx logs -l app.kubernetes.io/component=controller --tail=50
+> ```
+
 ---
 
 ## Part 2: Keycard Doors in an Unlocked Building (`default-deny-all`) *(~25 min)*
@@ -698,6 +716,32 @@ kubectl -n ckad-m08 exec tester -- wget -T 3 -qO- http://api-svc.ckad-m08.svc.cl
 # 3. rogue (role=rogue) MUST BE BLOCKED by Calico:
 kubectl -n ckad-m08 exec rogue -- wget -T 3 -qO- http://api-svc.ckad-m08.svc.cluster.local/ && echo "UNEXPECTED SUCCESS!" || echo "BLOCKED BY CALICO (PASS!)"
 ```
+
+### Bonus Selector: Filtering External IP Ranges With `ipBlock` (`cidr` & `except`)
+
+So far you used `podSelector` and `namespaceSelector` to match Pods inside the cluster. What if an exam question asks you to allow traffic to an **external database, corporate subnet, or SaaS IP range** (something that isn't a Kubernetes Pod at all)? That's what **`ipBlock`** is for!
+
+> [!NOTE]
+> **Vocabulary Box — `ipBlock` Terms**
+> - **`ipBlock`** — A `NetworkPolicy` peer selector (used under `ingress[].from` or `egress[].to`) that matches traffic by raw IP address range rather than Pod or Namespace labels (best for external/non-Pod IPs, since Pod IPs change on restart).
+> - **`CIDR`** — *Classless Inter-Domain Routing* notation describing an IP address range, such as `10.20.0.0/16` (the whole `10.20.*.*` subnet) or `203.0.113.10/32` (one single IP address).
+> - **`except`** — An optional list of narrower CIDR sub-ranges carved *out* (excluded) from the broader `cidr` block.
+
+Here is a complete, annotated egress rule allowing `role=api` Pods to reach **`10.20.0.0/16`** **except** **`10.20.5.0/24`** on TCP **`443`**:
+
+```yaml
+  egress:
+    - to:
+        - ipBlock:                     # <-- Matches external IP ranges (NOT Pod labels)
+            cidr: 10.20.0.0/16         # <-- Allow all of 10.20.0.0 - 10.20.255.255...
+            except:
+              - 10.20.5.0/24           # <-- ...EXCEPT carve out 10.20.5.0 - 10.20.5.255!
+      ports:
+        - protocol: TCP
+          port: 443                    # <-- Restrict to HTTPS (TCP 443) only
+```
+
+*(Note: Never combine `ipBlock` with `podSelector` or `namespaceSelector` under the **same** `-` dash — put `ipBlock` under its own separate `-` dash as an OR branch!)*
 
 ---
 

@@ -373,6 +373,22 @@ kubectl auth can-i get pods --as="system:serviceaccount:ckad-m06:taskpulse-sa" -
 
 It returns **`no`** — because `pod-viewer` and `taskpulse-sa-viewer` live strictly inside `ckad-m06`!
 
+> **Real CKAD Exam Pattern — Fixing RBAC From a Pod's Error Logs:**
+> On the exam, you often won't be handed a neat checklist of verbs and resources — instead, you'll be told *"Deployment `monitor` in namespace `prod` is failing to query the API; fix it."* Always run `kubectl logs` first! A Kubernetes RBAC `403 Forbidden` log line hands you the entire answer on a silver platter:
+>
+> ```text
+> Error: pods is forbidden: User "system:serviceaccount:prod:default" cannot list resource "pods" in API group "" in the namespace "prod"
+> ```
+>
+> Read the exact clues right out of that single line — `namespace=prod`, current SA=`default`, verb=`list`, resource=`pods`, API group=`""` — and execute this **4-step reflex**:
+> 1. **Create a dedicated ServiceAccount** (don't grant powers to `default` unless the prompt explicitly asks):
+>    `kubectl -n prod create sa monitor-sa`
+> 2. **Create (or reuse an existing) `Role`** matching the exact **verb**, **resource**, and **API group** from the error (`""` = core group):
+>    `kubectl -n prod create role pod-lister --verb=list --resource=pods`
+> 3. **Create a `RoleBinding`** linking that `Role` to your `ServiceAccount`:
+>    `kubectl -n prod create rolebinding monitor-bind --role=pod-lister --serviceaccount=prod:monitor-sa`
+> 4. **Attach `serviceAccountName: monitor-sa` to the Deployment's Pod template** (`kubectl -n prod set serviceaccount deploy/monitor monitor-sa` or edit `spec.template.spec.serviceAccountName`), wait for the rollout, and **re-check `kubectl logs`** to confirm the `403` errors are gone!
+
 ---
 
 ## Part 3: Locked-Down Badges, Read-Only Desks & Node Placement *(~50 min)*
@@ -430,6 +446,23 @@ Think of **`securityContext`** as giving a contractor a **locked-down non-admin 
 >         readOnlyRootFilesystem: true
 >         capabilities:
 >           drop: ["ALL"]
+> ```
+>
+> **Exam Trap — Merging Into an Existing `securityContext` + Adding Specific `capabilities`:**
+> When an exam prompt asks you to modify an **existing** Deployment (for example, *"add `NET_BIND_SERVICE` so this non-root container can bind port 80"* or *"grant `SYS_TIME` to adjust system clocks"*), **never blindly overwrite or delete existing `securityContext` fields** (like `runAsUser`, `readOnlyRootFilesystem`, or `capabilities.drop`)! Always inspect the current YAML first and **merge** your new field cleanly alongside what's already there:
+> ```yaml
+> # ❌ Broken: Replacing the container's securityContext wipes existing hardening fields!
+>       securityContext:
+>         capabilities:
+>           add: ["NET_BIND_SERVICE"]        # Accidentally deleted runAsNonRoot / drop: ["ALL"]!
+>
+> # ✅ Fixed: Preserve every existing field AND merge capabilities cleanly!
+>       securityContext:
+>         allowPrivilegeEscalation: false    # <-- Kept intact!
+>         readOnlyRootFilesystem: true       # <-- Kept intact!
+>         capabilities:
+>           drop: ["ALL"]                    # <-- Strip every default root capability first...
+>           add: ["NET_BIND_SERVICE"]        # <-- ...then add back ONLY the one power needed (e.g. port 80, or SYS_TIME)!
 > ```
 
 ### How `nodeAffinity` vs. `taints` & `tolerations` Steer `kube-scheduler`
@@ -650,6 +683,28 @@ It prints **`Burstable`** — because `requests` (`50m`/`64Mi`) are smaller than
 
 > **Wait — why did `taskpulse-api:2.0` boot fine even if `/data` wasn't writable, then crash on `POST /tasks`?**
 > Starting the Python server only reads code from `/app`. It isn't until a user sends `POST /tasks` that the app tries to write `/data/tasks.json` — which is why read-only rootfs bugs love hiding until production unless you mount an `emptyDir` (or PVC) with `fsGroup: 1000` and actually test a write!
+
+### Pod Security Standards (PSS) — What Replaced `PodSecurityPolicy`
+
+Older study guides still mention `PodSecurityPolicy` (`PSP`), which was **completely removed** in Kubernetes v1.25. Today, Kubernetes enforces cluster-wide Pod hardening rules natively at Admission Control using **Pod Security Standards (PSS)** applied via simple **Namespace labels**:
+
+> [!NOTE]
+> **Vocabulary Box — Pod Security Standards (PSS)**
+> - **Pod Security Standards (PSS)** — Three built-in Kubernetes security profiles enforced per namespace by the built-in **Pod Security Admission** controller (replacing removed `PodSecurityPolicy`):
+>   - **`privileged`** — Unrestricted (allows everything, including privileged host access).
+>   - **`baseline`** — Minimally restrictive; blocks known privilege escalations (like `hostNetwork`, `hostPID`, `privileged: true`) while letting normal apps run out of the box.
+>   - **`restricted`** — Heavily hardened best practices (requires `runAsNonRoot: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, and a `seccompProfile`) — notice how `taskpulse-secure` already follows this exact mindset!
+
+Enforcing a PSS profile on a namespace requires zero custom CRDs — just a standard label on the `Namespace` object (using mode `enforce` to reject violating Pods, `warn` to print a warning, or `audit` to log):
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod-secure
+  labels:
+    pod-security.kubernetes.io/enforce: restricted   # <-- Options: privileged | baseline | restricted
+```
 
 ---
 

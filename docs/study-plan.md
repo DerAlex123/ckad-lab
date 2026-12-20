@@ -40,8 +40,8 @@ Modules `00`–`09` deliberately give you clear step-by-step guidance so you're 
 ### 3. Do the "24-Hour Cold Replay"
 At the start of your next study session, spend 5 minutes repeating one small step from *yesterday's* module with fewer glances at the guide. That tiny retrieval check builds exam confidence far faster than forcing yourself to struggle blind on day one.
 
-### 4. Save True Exam Pressure for Module 10
-Treat Modules `00`–`09` as your safe, well-guided workshop. Once you've walked through all ten modules and understand every piece of **TaskPulse**, **Module 10 (`10-mock-exam`)** takes off the training wheels for a true 2-hour, unguided CKAD simulation.
+### 4. Keep a "Mistake Notebook" & Save Exam Pressure for Module 10
+Treat Modules `00`–`09` as your safe, well-guided workshop—and keep a tiny text file or notebook of **every error you hit** (what broke, why, and how you fixed it). Recent first-attempt CKAD passers call a personal mistake log their single highest-ROI study tool. Once you finish Modules `00`–`09`, add **10-minute daily speed drills** (recreating a Pod + ConfigMap, a CronJob, or a NetworkPolicy from scratch), then take off the training wheels in **Module 10 (`10-mock-exam`)** and read **[CKAD Exam-Day Playbook](exam-day-playbook.md)** before booking your exam!
 
 ---
 

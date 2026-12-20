@@ -23,6 +23,8 @@ Forgot what a term from an earlier module meant? Look it up here in 5 seconds—
 - **`ENTRYPOINT` vs. `CMD`** — `ENTRYPOINT` is the fixed program that always runs; `CMD` supplies default flags/arguments to it (which you can override when starting the container).
 - **`SIGTERM` / `SIGKILL`** — Linux process signals. `SIGTERM` politely asks a process to shut down cleanly; `SIGKILL` immediately terminates it after the grace period expires.
 - **`kind` (Kubernetes in Docker)** — A tool that runs entire Kubernetes cluster nodes as Docker containers on your machine for fast local practice.
+- **`Podman`** — A daemonless, rootless OCI container engine with a Docker-compatible CLI (`podman build`, `podman run`, `podman save`), commonly used alongside or instead of Docker in modern Linux and CKAD exam environments.
+- **`oci-archive` vs. `docker-archive`** — Two container image tarball formats written by `podman save --format ...`: `oci-archive` uses the open OCI Image Layout (`oci-layout`, `index.json`), while `docker-archive` uses the classic Docker `manifest.json` layout (Podman's default).
 
 ---
 
@@ -46,6 +48,10 @@ Forgot what a term from an earlier module meant? Look it up here in 5 seconds—
 - **Sidecar Container** — A helper container running *alongside* the main container in the same Pod (e.g., shipping logs from a shared `emptyDir`).
 - **DaemonSet** — Ensures one copy of a Pod runs on every worker node (used for node-level agents like log collectors or CNI plugins).
 - **Job / CronJob** — A **Job** runs one or more Pods to completion (`Succeeded`); a **CronJob** spawns Jobs automatically on a recurring cron schedule.
+- **`activeDeadlineSeconds` / `startingDeadlineSeconds`** — Job/CronJob safety timeouts: `activeDeadlineSeconds` (Job level) kills runaway Job Pods after a hard wall-clock limit; `startingDeadlineSeconds` (CronJob level) caps how late a missed scheduled run may still start before being skipped.
+- **Downward API** — A built-in Kubernetes mechanism that exposes a Pod's own metadata (name, namespace, Pod IP, labels) or container resource limits to containers as environment variables (`valueFrom.fieldRef` / `resourceFieldRef`) or mounted files—no Kubernetes API call needed.
+- **Projected Volume** — A single volume (`projected:`) that combines multiple read-only sources (Secrets, ConfigMaps, Downward API fields, and ServiceAccount tokens) into one shared mount directory inside a container.
+- **`subPath`** — A `volumeMounts[]` field that mounts one specific file or subfolder from a volume without hiding pre-existing files in the target container directory (disables automatic ConfigMap/Secret live updates).
 
 ---
 
@@ -63,6 +69,8 @@ Forgot what a term from an earlier module meant? Look it up here in 5 seconds—
 - **`ImagePullBackOff`** — `kubelet` couldn't download the container image (typo in name/tag, private registry auth, or missing `imagePullPolicy: IfNotPresent` in `kind`).
 - **`OOMKilled` (Exit Code 137)** — The Linux kernel killed the container because it exceeded its `resources.limits.memory` cap.
 - **API Deprecation** — Older Kubernetes API versions (like `batch/v1beta1`) get retired after a stable GA version (`batch/v1`) replaces them.
+- **HPA (`HorizontalPodAutoscaler`)** — A controller that automatically scales a Deployment's `replicas` up or down (between `minReplicas` and `maxReplicas`) based on live metrics like CPU or memory utilization.
+- **`PodDisruptionBudget` (PDB)** — A safety guardrail (`minAvailable` or `maxUnavailable`) limiting how many Pods of an app may be evicted simultaneously during voluntary maintenance like node drains or upgrades.
 
 ---
 
@@ -76,6 +84,7 @@ Forgot what a term from an earlier module meant? Look it up here in 5 seconds—
 - **`LimitRange` vs. `ResourceQuota`** — `LimitRange` sets default/min/max sizes per *individual container*; `ResourceQuota` caps the *total sum* of resources across an entire namespace.
 - **`SecurityContext`** — Pod or container security settings (`runAsNonRoot`, `runAsUser`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation`, dropping Linux `capabilities`).
 - **Linux Capabilities** — Fine-grained slices of `root` power (like binding port 80 or changing network routes). Best practice: `drop: ["ALL"]`.
+- **Pod Security Standards (PSS)** — Built-in Kubernetes security profiles (**`privileged`**, **`baseline`**, **`restricted`**) enforced per namespace via labels (such as `pod-security.kubernetes.io/enforce: restricted`); replaced the removed `PodSecurityPolicy` API.
 - **`nodeAffinity` vs. Taints/Tolerations** — `nodeAffinity` *attracts* Pods onto labeled nodes; a **Taint** *repels* Pods from a node unless the Pod carries a matching **Toleration**.
 - **CRD (Custom Resource Definition)** — An extension that teaches Kubernetes a brand-new API resource type (like `AppRelease`) so `kubectl` can store and manage it natively.
 
@@ -90,6 +99,7 @@ Forgot what a term from an earlier module meant? Look it up here in 5 seconds—
 - **Ingress & `IngressClass`** — L7 HTTP/HTTPS routing rules reconciled by an Ingress Controller (like **Traefik** in our cluster).
 - **CNI (Container Network Interface)** — The network plugin (like **Calico**) that gives Pods IPs and enforces firewall rules.
 - **NetworkPolicy** — A namespaced Pod firewall. Pods start wide open; once selected by a policy for `Ingress` or `Egress`, only explicitly listed traffic is allowed.
+- **`ipBlock` / CIDR** — A `NetworkPolicy` peer selector that allows traffic to or from external IP ranges in **CIDR** notation (e.g., `10.20.0.0/16`), optionally carving out narrower excluded sub-ranges with **`except:`**.
 - **`conntrack`** — Linux kernel connection tracker that automatically allows return/reply packets for already-permitted connections.
 - **Helm (Chart, Values, Release)** — Kubernetes package manager. A **Chart** is the template bundle, `values.yaml` supplies settings, and a **Release** is one versioned installation you can upgrade or roll back.
 - **Kustomize (`base` & `overlays`)** — Built-in `kubectl` tool (`kubectl apply -k`) that customizes plain YAML for different environments (`dev`, `prod`) by layering patches over a shared `base/` without template syntax.

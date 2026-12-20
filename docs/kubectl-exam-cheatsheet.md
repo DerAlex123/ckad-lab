@@ -31,6 +31,8 @@ export now="--force --grace-period=0"
 - `$do` (`--dry-run=client -o yaml`) tells `kubectl`: *"Don't send this to the cluster yet—just print the YAML you WOULD have sent."* Redirect that to a file and you have a flawless skeleton in 2 seconds.
 - `$now` (`--force --grace-period=0`) deletes a stuck/terminating Pod instantly instead of making you stare at your screen for 30 seconds while Kubernetes waits for graceful shutdown.
 
+> **2026 Exam Caveat (SSH & Aliases):** On the real CKAD exam, many questions tell you to `ssh <node>` into another host—custom exports like `$do` and `$now` **do not carry across SSH sessions**, though `k` (`kubectl`) is usually pre-configured. Always check `hostname` after `ssh`, and stay comfortable typing `--dry-run=client -o yaml` cleanly with Tab completion too!
+
 If you edit YAML in `vim`, drop these 5 lines into `~/.vimrc` so tabs never break your indentation:
 
 ```vim
@@ -40,6 +42,21 @@ set expandtab
 set autoindent
 set number
 ```
+
+### The 8 `vim` Shortcuts That Prevent YAML Disasters
+
+Most early CKAD time-sinks are YAML indentation mistakes—not Kubernetes bugs. Practice these 8 commands in `vim` until they're automatic:
+
+| Command | What It Does | Why It Matters on CKAD |
+| :--- | :--- | :--- |
+| `i` | Enter Insert mode | The `Insert` key is **disabled** in PSI Secure Browser—always use `i`. |
+| `:set paste` | Turn off auto-indent while pasting | Prevents the infamous "staircase indentation" when pasting YAML from Firefox docs! (`:set nopaste` afterward) |
+| `Shift + V` then arrows | Visual Line select | Highlights whole YAML blocks cleanly. |
+| `>` or `<` *(in Visual mode)* | Indent / outdent selected block by 2 spaces | Fixes misaligned `volumeMounts` or `securityContext` blocks in 1 second! |
+| `dd` / `5dd` | Delete current line / next 5 lines | Strips noisy `status:` or `managedFields` lines fast. |
+| `yy` then `p` | Copy (yank) line and paste below | Duplicates env var or container blocks cleanly. |
+| `u` / `Ctrl + R` | Undo / Redo | Instant safety net. |
+| `/word` then `n` | Search forward (`n` = next match) | Jumps straight to `image:` or `ports:` in long exported YAML. |
 
 ---
 
@@ -63,9 +80,10 @@ k run worker --image=busybox:1.36 --restart=Never $do -- sh -c "sleep 3600" > wo
 # Deployment
 k create deploy api --image=taskpulse-api:1.0 --replicas=3 --port=8080 $do > deploy.yaml
 
-# Job & CronJob
+# Job & CronJob (plus triggering a manual Job from an existing CronJob!)
 k create job batch --image=taskpulse-worker:1.0 $do -- --mode=process > job.yaml
 k create cronjob nightly --image=taskpulse-worker:1.0 --schedule="*/5 * * * *" $do -- --mode=report > cj.yaml
+k create job manual-run --from=cronjob/nightly -n <ns>
 
 # ConfigMap & Secret
 k create cm app-cfg --from-literal=APP_ENV=prod --from-file=message.txt $do > cm.yaml
@@ -75,7 +93,7 @@ k create secret generic app-sec --from-literal=API_TOKEN=s3cr3t $do > secret.yam
 k expose deploy api --name=api-svc --port=80 --target-port=8080 $do > svc.yaml
 k create svc nodeport api-np --tcp=80:8080 --node-port=30085 $do > np.yaml
 
-# Ingress
+# Ingress (note the '*' for pathType: Prefix!)
 k create ingress app-ing --class=traefik --rule="taskpulse.local/api*=api-svc:80" $do > ing.yaml
 
 # RBAC (ServiceAccount + Role + RoleBinding)
@@ -83,11 +101,25 @@ k create sa app-sa $do > sa.yaml
 k create role pod-reader --verb=get,list,watch --resource=pods $do > role.yaml
 k create rolebinding read-pods --role=pod-reader --serviceaccount=my-ns:app-sa $do > rb.yaml
 
-# ResourceQuota
+# Governance & Availability (Quota, HPA, PodDisruptionBudget)
 k create quota ns-quota --hard=pods=10,requests.cpu=2,requests.memory=2Gi $do > quota.yaml
+k autoscale deploy api --cpu-percent=70 --min=2 --max=6 $do > hpa.yaml
+k create pdb api-pdb --selector=app=taskpulse --min-available=2 $do > pdb.yaml
 ```
 
 > **Quick tip:** Forget what flags a generator accepts? Run `k create ingress -h` or `k create role -h`. Every subcommand ends its help output with copy-ready examples!
+
+### Fast Parallel Pod Edit Trick (When Recreating an Immutable Pod)
+
+Standalone Pods won't let you edit `command`, `volumes`, or `resources` in place. Save 20–30 seconds per task by exporting, deleting in the background, editing, and recreating:
+
+```bash
+k get pod broken -n <ns> -o yaml > /tmp/broken.yaml
+k delete pod broken -n <ns> --force --grace-period=0 &
+vim /tmp/broken.yaml
+k apply -f /tmp/broken.yaml
+```
+*(Or edit `/tmp/broken.yaml` first and run `k replace --force -f /tmp/broken.yaml` in one shot!)*
 
 ---
 

@@ -10,12 +10,13 @@ Treat this like the real exam—not a homework sheet. Set a strict **120-minute 
 
 ## How to Pace Yourself (Read Before Starting the Clock)
 
-A 2-hour exam with 16 tasks averages **7.5 minutes per question**, so your biggest enemy isn't forgetting a YAML field—it's getting stubbornly stuck on a single 4-point question for 25 minutes.
+Before you start, read the **[CKAD Exam-Day Playbook](../../docs/exam-day-playbook.md)** if you haven't yet. A 2-hour exam with 16 tasks averages **7.5 minutes per question**, so your biggest enemy isn't forgetting a YAML field—it's getting stubbornly stuck on a single 4-point task for 25 minutes. Use the community-proven **Three-Pass Strategy**:
 
-- **First 60 seconds:** Run your shell warmup (`alias k=kubectl`, `export do="--dry-run=client -o yaml"`, `export now="--force --grace-period=0"`).
-- **The 6-minute rule:** If you're stuck after 6 minutes, skip it, jot down the question number, and keep harvesting easy points. Come back at the end with a calm head.
-- **Check every namespace twice:** Every single question below lives in its own namespace (`exam-q01` through `exam-q16`). Putting a flawless manifest in the wrong namespace scores zero.
-- **Aim for 85%+:** The official passing score is **66%**, but hitting **85%+** under 2 hours here means you have real breathing room for exam-day nerves.
+- **Pass 1 (Quick Wins):** Solve every task you immediately recognize in `< 3 min`; flag anything longer and keep moving.
+- **Pass 2 (High-Weight Tasks):** Tackle your flagged 6–10 pt tasks using the **1-minute-per-point rule** (if you reach `2×` a task's point value in minutes without clear progress, flag it and move on).
+- **Pass 3 (Hardest Remaining + Live Verification):** Finish tough tasks with your remaining time, then confirm every Pod is `Running`/`Ready`, every PVC is `Bound`, and every Service has endpoints.
+- **Build the real exam reflex:** Even though our local lab uses one cluster, get in the habit of confirming your context (`kubectl config use-context kind-ckad-lab`) and double-checking `-n exam-qXX` before applying every single task!
+- **Target:** Official passing score is **66%**, but hitting **85%+** under 2 hours here gives you real safety margin on exam day.
 
 ---
 
