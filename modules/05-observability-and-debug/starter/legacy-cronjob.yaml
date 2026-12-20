@@ -1,0 +1,22 @@
+# Intentionally deprecated manifest (batch/v1beta1 was removed in Kubernetes v1.25!).
+# Task 4: Discover the modern GA apiVersion with `kubectl api-resources`, migrate this file,
+# validate with `kubectl apply --dry-run=server`, and apply it in namespace ckad-m05.
+apiVersion: batch/v1beta1
+kind: CronJob
+metadata:
+  name: legacy-cleanup
+  namespace: ckad-m05
+spec:
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: reporter
+              image: taskpulse-worker:1.0
+              imagePullPolicy: IfNotPresent
+              args: ["--mode", "report"]

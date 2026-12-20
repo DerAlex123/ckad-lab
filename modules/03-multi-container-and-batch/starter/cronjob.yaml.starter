@@ -1,0 +1,20 @@
+# Starter template for Module 03 Exercise 4 (CronJob)
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: taskpulse-reporter
+  namespace: ckad-m03
+spec:
+  # TODO 1: Set schedule to "*/5 * * * *"
+  # TODO 2: Set successfulJobsHistoryLimit: 2, failedJobsHistoryLimit: 1, concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: reporter
+              image: taskpulse-worker:1.0
+              imagePullPolicy: IfNotPresent
+              args:
+                # TODO 3: Pass "--mode=report"

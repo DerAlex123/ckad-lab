@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-probed
+  namespace: ckad-m05
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskpulse-probed
+  template:
+    metadata:
+      labels:
+        app: taskpulse-probed
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: STARTUP_DELAY_SEC
+              value: "3"
+          ports:
+            - containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 5
+            failureThreshold: 3

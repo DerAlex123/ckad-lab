@@ -1,0 +1,20 @@
+# Module 10 — Annotated Mock Exam Solutions
+
+Review this guide **only after** completing your timed run and checking `./grade.sh`. For full executable YAML & commands, see `solution/apply.sh`.
+
+- **Q01 (Container Image & Export):** Add `COPY server.py /app/server.py`, `ENV APP_VERSION=exam-1.0`, `RUN mkdir -p /data && chown 1000:1000 /data`, `USER 1000`, `EXPOSE 8080`, `ENTRYPOINT ["python3", "/app/server.py"]`. Build with `docker build -t ckad-exam-api:1.0`, export via `docker save -o /tmp/exam-q01-image.tar ckad-exam-api:1.0`, load with `kind load docker-image ckad-exam-api:1.0 --name ckad-lab`, and create Pod `exam-api` with `imagePullPolicy: IfNotPresent`.
+- **Q02 (Multi-Container + PVC):** Remember `pod.spec.securityContext.fsGroup: 1000` so UID `1000` can write into the dynamically provisioned `local-path` PVC volume at `/data`. The `seeder` initContainer runs to completion before `api` starts, and `streamer` shares an `emptyDir` at `/var/log/pulse`.
+- **Q03 (CronJob + Manual Job):** Use `kubectl create cronjob ... --dry-run=client -o yaml` to scaffold, add `concurrencyPolicy: Forbid` and history limits, apply, then trigger a one-off run using `kubectl create job --from=cronjob/nightly-report nightly-report-manual -n exam-q03`.
+- **Q04 (Rolling Update):** Patch `spec.strategy.rollingUpdate` (`maxSurge: 1`, `maxUnavailable: 0`) and `replicas: 3`, then run `kubectl -n exam-q04 set image deploy/web-api api=taskpulse-api:2.0`.
+- **Q05 (Canary 80/20):** Because `shop-svc` selects `app: shop`, deploying `shop-canary` with 1 replica and labels `app: shop, track: canary` automatically puts 4 v1.0 + 1 v2.0 endpoints behind `shop-svc`.
+- **Q06 (Helm Upgrade):** `helm upgrade exam-app starter/q06-chart -n exam-q06 --set image.tag=2.0 --set replicaCount=2 --wait`.
+- **Q07 (Kustomize Overlay):** Set `namespace: exam-q07`, `namePrefix: prod-`, `replicas: [{name: taskpulse-api, count: 2}]`, and `images: [{name: taskpulse-api, newTag: "2.0"}]`, then `kubectl apply -k`.
+- **Q08 (Probes):** Add `readinessProbe` (`/readyz:8080`) and `livenessProbe` (`/healthz:8080`) on container `api` inside `spec.template.spec.containers[0]`.
+- **Q09 (Debugging):** `kubectl describe pod broken-cfg -n exam-q09` reveals missing ConfigMap `required-cfg`; `kubectl describe pod broken-oom -n exam-q09` reveals `OOMKilled` (exit `137`) due to `16Mi` limit while allocating `35Mi`—recreate `broken-oom` with `128Mi` memory limit.
+- **Q10 (API Deprecation):** `kubectl api-resources | grep cronjob` confirms `batch/v1`; replace `batch/v1beta1` with `batch/v1` and apply.
+- **Q11 (ConfigMap + Secret):** Create `app-cfg` (`APP_ENV=prod` + `message.txt="CKAD Exam Live"`) and `app-sec` (`api-token=exam-secret-99`), inject `APP_ENV` and `API_TOKEN` via `valueFrom`, and mount `app-cfg` at `/etc/taskpulse`.
+- **Q12 (RBAC):** Imperatively create `sa`, `role` (`--verb=get,list --resource=pods`), and `rolebinding`, then verify with `kubectl auth can-i get pods --as=system:serviceaccount:exam-q12:monitor-sa -n exam-q12` (`yes`) and `delete pods` (`no`).
+- **Q13 (SecurityContext + Quota):** When a namespace has a `ResourceQuota` on `requests.cpu` and `limits.memory`, every container MUST explicitly specify requests & limits or admission rejects the Pod. Also mount an `emptyDir` at `/data` when `readOnlyRootFilesystem: true`.
+- **Q14 (CRD):** `kubectl api-resources | grep -i apprelease` + `kubectl explain apprelease.spec` shows exact required fields (`appName`, `version`, `replicas`, `channel`).
+- **Q15 (Service + Ingress):** `api-svc` had selector `app: web-wrong` and `targetPort: 9090`; fix to `app: web, tier: backend` and `targetPort: 8080`, then create `networking.k8s.io/v1` `Ingress` with `ingressClassName: traefik`, host `exam.taskpulse.local`, path `/api` (`Prefix`) → `api-svc:80`.
+- **Q16 (NetworkPolicy):** Always target the **container port** (`8080`, NOT Service port `80`!) in `NetworkPolicy.spec.ingress[].ports`, because Calico filters after `kube-proxy` DNATs traffic to the Pod IP/port.

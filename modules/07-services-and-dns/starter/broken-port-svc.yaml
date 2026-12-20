@@ -1,0 +1,18 @@
+# Broken Service #2 — seeded by setup.sh in namespace ckad-m07.
+# Symptom: EndpointSlices ARE populated, yet HTTP requests fail with Connection refused.
+# TODO: Inspect the taskpulse-api containerPort and fix this Service's targetPort!
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-port-svc
+  namespace: ckad-m07
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse
+    tier: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 9090

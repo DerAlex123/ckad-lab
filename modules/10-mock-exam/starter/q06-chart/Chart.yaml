@@ -1,0 +1,6 @@
+apiVersion: v2
+name: exam-app
+description: Minimal TaskPulse Helm chart for CKAD Mock Exam Q06
+type: application
+version: 0.1.0
+appVersion: "1.0"

@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-selector-svc
+  namespace: ckad-m07
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse
+    tier: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-port-svc
+  namespace: ckad-m07
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse
+    tier: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080

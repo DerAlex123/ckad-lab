@@ -1,0 +1,74 @@
+# Starter skeleton for Tasks 2, 3, and 4 (Calico NetworkPolicies) in Module 08.
+# Fill in every TODO carefully. Remember:
+#   - Two `- ` items in `from:` = OR; one `- ` item with both selectors = AND!
+#   - Ports match the POD containerPort (8080 for api, 80 for frontend), NOT the Service port.
+#   - Always declare `policyTypes` explicitly!
+---
+# Task 2: Default-deny all Ingress and Egress in ckad-m08
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: ckad-m08
+spec:
+  podSelector: {}
+  policyTypes:
+    # TODO: isolate both Ingress and Egress
+---
+# Task 3: Allow DNS Egress (UDP & TCP 53) to kube-system for all pods in ckad-m08
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: ckad-m08
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    # TODO: allow UDP 53 and TCP 53 to namespaceSelector kubernetes.io/metadata.name: kube-system
+---
+# Task 4a: Allow Ingress to role=api on TCP 8080 from (role=frontend OR namespace traefik)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-api
+  namespace: ckad-m08
+spec:
+  podSelector:
+    matchLabels:
+      # TODO: select api pods
+  policyTypes:
+    - Ingress
+  ingress:
+    # TODO: from (role=frontend) OR (namespace traefik), TCP port 8080
+---
+# Task 4b: Allow Egress from role=frontend to role=api on TCP 8080
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-egress
+  namespace: ckad-m08
+spec:
+  podSelector:
+    matchLabels:
+      # TODO: select frontend pods
+  policyTypes:
+    - Egress
+  egress:
+    # TODO: to role=api, TCP port 8080
+---
+# Task 4c: Allow Ingress to role=frontend on TCP 80 from namespace traefik
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-frontend
+  namespace: ckad-m08
+spec:
+  podSelector:
+    matchLabels:
+      # TODO: select frontend pods
+  policyTypes:
+    - Ingress
+  ingress:
+    # TODO: from namespace traefik, TCP port 80

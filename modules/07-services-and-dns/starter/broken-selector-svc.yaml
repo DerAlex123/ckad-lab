@@ -1,0 +1,17 @@
+# Broken Service #1 — seeded by setup.sh in namespace ckad-m07.
+# Symptom: clients cannot connect and EndpointSlices have zero addresses.
+# TODO: Inspect the running taskpulse-api Pod labels and fix this Service's selector!
+apiVersion: v1
+kind: Service
+metadata:
+  name: broken-selector-svc
+  namespace: ckad-m07
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse-wrong
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080

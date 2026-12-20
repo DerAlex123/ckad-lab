@@ -1,0 +1,9 @@
+replicaCount: 2
+
+image:
+  repository: taskpulse-api
+  tag: "1.0"
+  pullPolicy: IfNotPresent
+
+config:
+  appEnv: "helm-staging"

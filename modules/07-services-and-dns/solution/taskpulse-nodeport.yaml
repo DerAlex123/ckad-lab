@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-nodeport
+  namespace: ckad-m07
+spec:
+  type: NodePort
+  selector:
+    app: taskpulse
+    tier: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+      nodePort: 30090

@@ -1,0 +1,27 @@
+# Starter TODO template for Task 1 (Rolling Update & Rollback)
+# Tip: Fill in the TODO fields or generate a fresh manifest with:
+#   kubectl -n ckad-m04 create deploy taskpulse-api --image=taskpulse-api:1.0 --replicas=3 --port=8080 --dry-run=client -o yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m04
+spec:
+  replicas: 0 # TODO: set to 3
+  strategy:
+    # TODO: configure RollingUpdate with maxSurge: 1 and maxUnavailable: 0
+    # Run: kubectl explain deployment.spec.strategy.rollingUpdate
+  selector:
+    matchLabels:
+      app: taskpulse-api
+  template:
+    metadata:
+      labels:
+        app: taskpulse-api
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0 # Start at 1.0, then roll forward to 2.0!
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

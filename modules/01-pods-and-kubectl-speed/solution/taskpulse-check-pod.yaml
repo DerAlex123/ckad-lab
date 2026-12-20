@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-check
+  namespace: ckad-m01
+  labels:
+    app: taskpulse
+    tier: worker
+spec:
+  restartPolicy: Never
+  containers:
+    - name: worker
+      image: taskpulse-worker:1.0
+      imagePullPolicy: IfNotPresent
+      args:
+        - "--mode=process"
+        - "--sleep=1"

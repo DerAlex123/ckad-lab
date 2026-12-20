@@ -1,0 +1,26 @@
+# Starter template for Module 02 Exercise 4 (taskpulse-api Pod)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m02
+  labels:
+    app: taskpulse
+    tier: api
+spec:
+  # TODO 1: Add Pod-level securityContext with fsGroup: 1000 so UID 1000 can write to /data
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      env:
+        # TODO 2: Inject APP_ENV from ConfigMap 'taskpulse-config' (key: APP_ENV)
+        # TODO 3: Inject API_TOKEN from Secret 'taskpulse-secret' (key: api-token)
+      volumeMounts:
+        # TODO 4: Mount ConfigMap volume at /etc/taskpulse (readOnly: true)
+        # TODO 5: Mount PVC volume at /data
+  volumes:
+    # TODO 6: Define configMap volume referencing 'taskpulse-config' (projecting message.txt)
+    # TODO 7: Define persistentVolumeClaim volume referencing 'taskpulse-data-pvc'

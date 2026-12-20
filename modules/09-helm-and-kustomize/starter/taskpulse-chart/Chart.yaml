@@ -1,0 +1,6 @@
+apiVersion: v2
+name: taskpulse
+description: Local offline Helm chart for TaskPulse API (CKAD Module 09)
+type: application
+version: 0.1.0
+appVersion: "1.0"

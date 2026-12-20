@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskpulse-kustomize
+  template:
+    metadata:
+      labels:
+        app: taskpulse-kustomize
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

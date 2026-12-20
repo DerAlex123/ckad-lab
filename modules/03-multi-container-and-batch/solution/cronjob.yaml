@@ -1,0 +1,24 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: taskpulse-reporter
+  namespace: ckad-m03
+spec:
+  schedule: "*/5 * * * *"
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 1
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: taskpulse-reporter
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: reporter
+              image: taskpulse-worker:1.0
+              imagePullPolicy: IfNotPresent
+              args:
+                - "--mode=report"

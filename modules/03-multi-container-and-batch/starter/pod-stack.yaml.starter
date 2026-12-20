@@ -1,0 +1,36 @@
+# Starter template for Module 03 Exercise 1 (Init Container + Sidecar Pod)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-stack
+  namespace: ckad-m03
+  labels:
+    app: taskpulse-stack
+spec:
+  # TODO 1: Set securityContext (runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000)
+  #         so seed-data, api, and busybox log-shipper share UID/GID 1000 cleanly.
+  initContainers:
+    - name: seed-data
+      image: taskpulse-worker:1.0
+      imagePullPolicy: IfNotPresent
+      args:
+        # TODO 2: Pass "--mode=seed" and "--data-dir=/data"
+      volumeMounts:
+        # TODO 3: Mount data-vol at /data
+    # TIP: You may place 'log-shipper' here as a Kubernetes NATIVE sidecar (with restartPolicy: Always)
+    #      OR below inside 'containers:' as a classic sidecar. Both pass verify.sh!
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      env:
+        # TODO 4: Set LOG_FILE=/var/log/taskpulse/api.log and DATA_DIR=/data
+      volumeMounts:
+        # TODO 5: Mount data-vol at /data and log-vol at /var/log/taskpulse
+    # TODO 6: Add 'log-shipper' (busybox:1.36) here (or as native sidecar above)
+    #         running: sh -c "touch /var/log/taskpulse/api.log && tail -f /var/log/taskpulse/api.log"
+    #         mounting log-vol at /var/log/taskpulse
+  volumes:
+    # TODO 7: Define emptyDir volumes 'data-vol' and 'log-vol'

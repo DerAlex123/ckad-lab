@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m04
+  annotations:
+    kubernetes.io/change-cause: "Upgrade to taskpulse-api:2.0"
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: taskpulse-api
+  template:
+    metadata:
+      labels:
+        app: taskpulse-api
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

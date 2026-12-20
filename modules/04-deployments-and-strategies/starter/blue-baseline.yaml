@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-blue
+  namespace: ckad-m04
+  labels:
+    app: taskpulse-bg
+    slot: blue
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskpulse-bg
+      slot: blue
+  template:
+    metadata:
+      labels:
+        app: taskpulse-bg
+        slot: blue
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-bg-svc
+  namespace: ckad-m04
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse-bg
+    slot: blue
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

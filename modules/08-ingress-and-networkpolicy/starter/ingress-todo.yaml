@@ -1,0 +1,15 @@
+# Starter skeleton for Task 1 (Ingress) in Module 08.
+# Complete the TODOs (or generate from scratch with `kubectl create ingress --dry-run=client -o yaml`).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: taskpulse-ingress
+  namespace: ckad-m08
+spec:
+  # TODO: set ingressClassName to traefik
+  rules:
+    - host: # TODO: taskpulse.local
+      http:
+        paths:
+          # TODO: /api (Prefix) -> api-svc:80
+          # TODO: /    (Prefix) -> frontend-svc:80

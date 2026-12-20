@@ -1,0 +1,29 @@
+# Starter TODO skeleton for Module 05 Task 1 (Health Probes)
+# Use `kubectl explain deployment.spec.template.spec.containers.startupProbe` to verify fields!
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-probed
+  namespace: ckad-m05
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskpulse-probed
+  template:
+    metadata:
+      labels:
+        app: taskpulse-probed
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: STARTUP_DELAY_SEC
+              value: "3"
+          ports:
+            - containerPort: 8080
+          # TODO: add startupProbe (httpGet /readyz on port 8080)
+          # TODO: add readinessProbe (httpGet /readyz on port 8080)
+          # TODO: add livenessProbe (httpGet /healthz on port 8080)

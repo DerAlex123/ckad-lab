@@ -1,0 +1,45 @@
+# Starter skeleton for Tasks 1, 2, and 3 in Module 07.
+# Fill in all TODO fields (or build each manifest from scratch using `kubectl explain`
+# and `--dry-run=client -o yaml`), then apply to namespace ckad-m07.
+---
+# Task 1: ClusterIP Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-api-svc
+  namespace: ckad-m07
+spec:
+  type: ClusterIP
+  selector:
+    # TODO: match taskpulse-api Pod labels (app & tier)
+  ports:
+    - protocol: TCP
+      # TODO: expose port 80 -> targetPort 8080
+---
+# Task 2: NodePort Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-nodeport
+  namespace: ckad-m07
+spec:
+  # TODO: set type to NodePort
+  selector:
+    # TODO: match taskpulse-api Pod labels
+  ports:
+    - protocol: TCP
+      # TODO: port 80, targetPort 8080, nodePort 30090
+---
+# Task 3: Headless Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-headless
+  namespace: ckad-m07
+spec:
+  # TODO: disable virtual IP allocation so CoreDNS returns Pod A records directly
+  selector:
+    # TODO: match taskpulse-api Pod labels
+  ports:
+    - protocol: TCP
+      # TODO: port 8080 -> targetPort 8080

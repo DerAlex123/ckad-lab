@@ -1,0 +1,17 @@
+FROM python:3.12-alpine
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN addgroup -g 1000 appuser \
+    && adduser -D -u 1000 -G appuser appuser \
+    && mkdir -p /app /data \
+    && chown -R 1000:1000 /app /data
+
+WORKDIR /app
+COPY --chown=1000:1000 worker.py /app/worker.py
+
+USER 1000
+
+ENTRYPOINT ["python3", "/app/worker.py"]
+CMD ["--mode=process"]

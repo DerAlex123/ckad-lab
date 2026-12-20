@@ -1,0 +1,24 @@
+# Starter Dockerfile for taskpulse-api
+# Build context: /home/antigravity/ckad-lab/app/api
+#
+# Complete each TODO below. Do NOT hardcode APP_VERSION as a fixed literal in ENV—
+# bridge it from a build-time ARG so both 1.0 and 2.0 can be built from one Dockerfile.
+
+# TODO 1: Start from python:3.12-alpine
+
+
+# TODO 2: Declare build argument APP_VERSION defaulting to 1.0,
+#         and persist it into runtime ENV APP_VERSION=${APP_VERSION}
+
+
+# TODO 3: Create non-root user 'appuser' with UID 1000 (and GID 1000),
+#         create /app and /data directories, and make both owned by 1000:1000.
+
+
+# TODO 4: Set WORKDIR to /app and COPY server.py into /app/server.py (owned by 1000:1000)
+
+
+# TODO 5: Switch to numeric USER 1000 and document EXPOSE 8080
+
+
+# TODO 6: Set exec-form ENTRYPOINT to run python3 /app/server.py

@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-green
+  namespace: ckad-m04
+  labels:
+    app: taskpulse-bg
+    slot: green
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskpulse-bg
+      slot: green
+  template:
+    metadata:
+      labels:
+        app: taskpulse-bg
+        slot: green
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

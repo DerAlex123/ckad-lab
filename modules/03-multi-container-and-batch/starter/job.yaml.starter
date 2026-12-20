@@ -1,0 +1,17 @@
+# Starter template for Module 03 Exercise 3 (Parallel Job)
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: taskpulse-batch
+  namespace: ckad-m03
+spec:
+  # TODO 1: Configure completions: 4, parallelism: 2, backoffLimit: 3
+  template:
+    spec:
+      # TODO 2: Set restartPolicy to Never (or OnFailure)
+      containers:
+        - name: worker
+          image: taskpulse-worker:1.0
+          imagePullPolicy: IfNotPresent
+          args:
+            # TODO 3: Pass "--mode=process" and "--sleep=1"

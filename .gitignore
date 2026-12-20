@@ -1,0 +1,14 @@
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Learner scratch artifacts generated during labs
+*.tar
+*.tar.gz
+modules/00-containers-and-docker/Dockerfile.api
+modules/00-containers-and-docker/Dockerfile.worker
+modules/10-mock-exam/starter/q01/server.py
+modules/10-mock-exam/solution/Dockerfile.q01
+modules/10-mock-exam/solution/q07-overlay/

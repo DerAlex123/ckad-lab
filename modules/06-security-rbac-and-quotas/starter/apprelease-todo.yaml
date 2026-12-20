@@ -1,0 +1,11 @@
+# Starter TODO outline for Module 06 Task 4 (CRD Discovery & Usage)
+# Run these commands first to discover exact apiVersion and spec fields:
+#   kubectl api-resources --api-group=taskpulse.io
+#   kubectl explain apprelease.spec
+apiVersion: TODO # taskpulse.io/...
+kind: AppRelease
+metadata:
+  name: taskpulse-v2
+  namespace: ckad-m06
+spec:
+  # TODO: appName, version, replicas, channel

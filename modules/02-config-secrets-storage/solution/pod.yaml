@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m02
+  labels:
+    app: taskpulse
+    tier: api
+spec:
+  securityContext:
+    fsGroup: 1000
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      env:
+        - name: APP_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: taskpulse-config
+              key: APP_ENV
+        - name: API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: taskpulse-secret
+              key: api-token
+      volumeMounts:
+        - name: config-msg
+          mountPath: /etc/taskpulse
+          readOnly: true
+        - name: data-vol
+          mountPath: /data
+  volumes:
+    - name: config-msg
+      configMap:
+        name: taskpulse-config
+        items:
+          - key: message.txt
+            path: message.txt
+    - name: data-vol
+      persistentVolumeClaim:
+        claimName: taskpulse-data-pvc

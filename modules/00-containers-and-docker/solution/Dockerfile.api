@@ -1,0 +1,19 @@
+FROM python:3.12-alpine
+
+ARG APP_VERSION=1.0
+ENV APP_VERSION=${APP_VERSION} \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN addgroup -g 1000 appuser \
+    && adduser -D -u 1000 -G appuser appuser \
+    && mkdir -p /app /data \
+    && chown -R 1000:1000 /app /data
+
+WORKDIR /app
+COPY --chown=1000:1000 server.py /app/server.py
+
+USER 1000
+EXPOSE 8080
+
+ENTRYPOINT ["python3", "/app/server.py"]

@@ -1,0 +1,21 @@
+# Starter template for Module 03 Exercise 2 (DaemonSet)
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-monitor
+  namespace: ckad-m03
+spec:
+  selector:
+    matchLabels:
+      # TODO 1: Match pod template labels (e.g. app: node-monitor)
+  template:
+    metadata:
+      labels:
+        # TODO 2: Must match selector.matchLabels above
+    spec:
+      containers:
+        - name: monitor
+          image: busybox:1.36
+          imagePullPolicy: IfNotPresent
+          command:
+            # TODO 3: Run: sh -c "while true; do echo node-ok; sleep 30; done"

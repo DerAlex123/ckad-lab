@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-api
+  labels:
+    app: taskpulse-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskpulse-api
+  template:
+    metadata:
+      labels:
+        app: taskpulse-api
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: taskpulse-config
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10

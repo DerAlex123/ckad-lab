@@ -1,0 +1,88 @@
+# Reference fixes for all 4 broken Pods in Module 05 Task 2.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: missing-cfg
+  namespace: ckad-m05
+data:
+  GREETING_MESSAGE: "Restored ConfigMap for TaskPulse"
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: broken-image
+  namespace: ckad-m05
+  labels:
+    app: broken-image
+    lab: debug
+spec:
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: broken-crash
+  namespace: ckad-m05
+  labels:
+    app: broken-crash
+    lab: debug
+spec:
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: broken-config
+  namespace: ckad-m05
+  labels:
+    app: broken-config
+    lab: debug
+spec:
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      envFrom:
+        - configMapRef:
+            name: missing-cfg
+      ports:
+        - containerPort: 8080
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: broken-oom
+  namespace: ckad-m05
+  labels:
+    app: broken-oom
+    lab: debug
+spec:
+  containers:
+    - name: memhog
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      command:
+        - python3
+        - -c
+        - |
+          import time
+          payload = b"A" * (40 * 1024 * 1024)
+          print(f"Allocated {len(payload) // (1024 * 1024)} MiB successfully; staying alive.", flush=True)
+          time.sleep(3600)
+      resources:
+        requests:
+          memory: "64Mi"
+          cpu: "25m"
+        limits:
+          memory: "128Mi"
+          cpu: "100m"

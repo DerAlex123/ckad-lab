@@ -1,0 +1,32 @@
+# Starter TODO outline for Task 3 (80/20 Canary Release)
+# Fill in the missing labels, replicas, images, and Service selector!
+# Remember:
+#   - Both Deployments share label `app: taskpulse-canary`
+#   - Each Deployment needs its own `track` label (`stable` vs `canary`) in BOTH selector and template
+#   - Service `taskpulse-canary-svc` selects ONLY `app: taskpulse-canary` (port 80 -> targetPort 8080)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-stable
+  namespace: ckad-m04
+spec:
+  replicas: 0 # TODO: 4 replicas for 80% share
+  selector:
+    matchLabels:
+      app: taskpulse-canary
+      # TODO: add track label
+  template:
+    metadata:
+      labels:
+        app: taskpulse-canary
+        # TODO: add matching track label
+    spec:
+      containers:
+        - name: api
+          image: TODO # taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+# TODO: Add Deployment `taskpulse-canary` (1 replica, taskpulse-api:2.0, track: canary)
+# TODO: Add Service `taskpulse-canary-svc` (selector: app=taskpulse-canary, port 80 -> targetPort 8080)

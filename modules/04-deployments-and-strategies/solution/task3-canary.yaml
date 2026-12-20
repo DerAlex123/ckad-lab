@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-stable
+  namespace: ckad-m04
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: taskpulse-canary
+      track: stable
+  template:
+    metadata:
+      labels:
+        app: taskpulse-canary
+        track: stable
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-canary
+  namespace: ckad-m04
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskpulse-canary
+      track: canary
+  template:
+    metadata:
+      labels:
+        app: taskpulse-canary
+        track: canary
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-canary-svc
+  namespace: ckad-m04
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse-canary
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

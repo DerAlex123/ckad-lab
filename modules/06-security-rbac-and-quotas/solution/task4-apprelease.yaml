@@ -1,0 +1,11 @@
+apiVersion: taskpulse.io/v1alpha1
+kind: AppRelease
+metadata:
+  name: taskpulse-v2
+  namespace: ckad-m06
+spec:
+  appName: taskpulse-api
+  version: "2.0.0"
+  replicas: 3
+  channel: stable
+  notes: "Hardened production release with non-root read-only rootfs."

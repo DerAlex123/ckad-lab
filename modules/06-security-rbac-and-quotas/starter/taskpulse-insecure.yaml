@@ -1,0 +1,29 @@
+# REFERENCE EXAMPLE ONLY — Intentionally INSECURE Deployment!
+# Study what is wrong with this manifest before writing your hardened `taskpulse-secure` Deployment:
+#   1. Uses the default ServiceAccount instead of least-privilege `taskpulse-sa`
+#   2. Runs as root (no runAsNonRoot / runAsUser / fsGroup)
+#   3. Root filesystem is writable, privilege escalation allowed, default Linux capabilities kept
+#   4. Missing explicit CPU/memory requests & limits
+#   5. Missing emptyDir volume at /data for read-only rootfs compatibility
+#   6. Missing nodeAffinity requiring tier=backend
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-insecure-example
+  namespace: ckad-m06
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: taskpulse-insecure
+  template:
+    metadata:
+      labels:
+        app: taskpulse-insecure
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080

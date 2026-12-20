@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-headless
+  namespace: ckad-m07
+spec:
+  clusterIP: None
+  selector:
+    app: taskpulse
+    tier: api
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8080
+      targetPort: 8080

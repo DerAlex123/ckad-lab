@@ -1,0 +1,12 @@
+# Starter template for Module 02 Exercise 3 (PersistentVolumeClaim)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: taskpulse-data-pvc
+  namespace: ckad-m02
+spec:
+  accessModes:
+    # TODO: Request ReadWriteOnce access mode
+  resources:
+    requests:
+      # TODO: Request 100Mi of storage

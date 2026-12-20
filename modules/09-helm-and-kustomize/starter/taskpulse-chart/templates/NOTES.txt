@@ -1,0 +1,9 @@
+TaskPulse Helm release '{{ .Release.Name }}' deployed in namespace '{{ .Release.Namespace }}' (revision {{ .Release.Revision }}).
+
+  Image:    {{ .Values.image.repository }}:{{ .Values.image.tag }}
+  Replicas: {{ .Values.replicaCount }}
+  APP_ENV:  {{ .Values.config.appEnv }}
+
+Inspect pods and history:
+  kubectl -n {{ .Release.Namespace }} get deploy,pods,svc
+  helm history {{ .Release.Name }} -n {{ .Release.Namespace }}

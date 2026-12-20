@@ -1,0 +1,18 @@
+# Legacy Kubernetes manifest using removed API version batch/v1beta1
+apiVersion: batch/v1beta1
+kind: CronJob
+metadata:
+  name: audit-cron
+  namespace: exam-q10
+spec:
+  schedule: "*/15 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: worker
+              image: taskpulse-worker:1.0
+              imagePullPolicy: IfNotPresent
+              args: ["--mode=report"]

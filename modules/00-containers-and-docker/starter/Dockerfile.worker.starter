@@ -1,0 +1,21 @@
+# Starter Dockerfile for taskpulse-worker
+# Build context: /home/antigravity/ckad-lab/app/worker
+#
+# Complete each TODO below. Use ENTRYPOINT + CMD so Kubernetes Pods, Jobs,
+# and CronJobs can override only the CLI flags (via spec.containers[].args).
+
+# TODO 1: Start from python:3.12-alpine
+
+
+# TODO 2: Create non-root user 'appuser' with UID 1000 (and GID 1000),
+#         create /app and /data directories, and make both owned by 1000:1000.
+
+
+# TODO 3: Set WORKDIR to /app and COPY worker.py into /app/worker.py (owned by 1000:1000)
+
+
+# TODO 4: Switch to numeric USER 1000
+
+
+# TODO 5: Set exec-form ENTRYPOINT ["python3", "/app/worker.py"]
+#         and default CMD ["--mode=process"]

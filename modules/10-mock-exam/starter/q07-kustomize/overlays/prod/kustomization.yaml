@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+# TODO: Set namespace to exam-q07
+# TODO: Set namePrefix to prod-
+# TODO: Override replicas for Deployment taskpulse-api to 2
+# TODO: Override image taskpulse-api newTag to "2.0"

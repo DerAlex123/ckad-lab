@@ -1,0 +1,15 @@
+# Task 3 (prod overlay) — Complete the TODOs below, inspect with:
+#   kubectl kustomize starter/kustomize/overlays/prod
+# then apply with:
+#   kubectl apply -k starter/kustomize/overlays/prod
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# TODO: set namespace to ckad-m09-prod
+# TODO: set namePrefix to prod-
+# TODO: scale Deployment taskpulse-api to 3 replicas (use the BASE name!)
+# TODO: upgrade image taskpulse-api to newTag: "2.0"
+# TODO: override taskpulse-config with APP_ENV=prod (hint: configMapGenerator with behavior: merge, or a patch)

@@ -1,0 +1,19 @@
+# Starter skeleton for Module 01 Exercise 1 (taskpulse-api Pod)
+# Tip: In the CKAD exam, you can also generate this quickly with:
+#   kubectl -n ckad-m01 run taskpulse-api --image=taskpulse-api:1.0 --port=8080 --dry-run=client -o yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m01
+  labels:
+    # TODO: Add required labels: app=taskpulse, tier=api, env=dev
+  annotations:
+    # TODO: Add required annotation: owner=ckad-student
+spec:
+  containers:
+    - name: # TODO: Set container name to 'api'
+      image: # TODO: Set image to 'taskpulse-api:1.0'
+      imagePullPolicy: # TODO: Set to IfNotPresent so kind uses the locally loaded image
+      ports:
+        - containerPort: # TODO: Expose container port 8080
