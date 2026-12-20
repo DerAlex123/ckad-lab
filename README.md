@@ -8,14 +8,15 @@ You are going to take a tiny real-world Python web application called **TaskPuls
 
 ---
 
-## How Each Module Works (The 4-Step Retention Loop)
+## How Each Module Works (Learn With Guidance, Test on the Mock Exam)
 
-Every module is broken into **short, 3-minute story chunks** paired immediately with a hands-on mission—no massive upfront theory dumps, and **no mindless copy-pasting**:
+You shouldn't have to guess syntax in the dark when you're seeing a technology for the first time. Every module (`00`–`09`) is built to teach you deeply and walk right alongside you:
 
-1. **Feel the Problem First:** Each part starts with something concrete breaking or missing in TaskPulse (e.g., *"Your Pod crashed and lost all its tasks"*), paired with a plain-English mental model you can actually picture.
-2. **Predict Before You Run:** You'll be asked to guess what Kubernetes will do *before* you apply a change. Getting surprised by a prediction is one of the fastest ways human brains lock in a concept.
-3. **Build Without Copy-Paste:** You write or generate the manifests yourself using `kubectl explain` and `--dry-run=client -o yaml`. Collapsible hints nudge your thinking without spoiling the answer.
-4. **Watch It Work, Then Auto-Grade:** Every mission tells you how to inspect what Kubernetes is doing under the hood (`describe`, `events`, `logs`, live HTTP/DNS calls). When finished, run `./verify.sh` to grade your live cluster—and only *then* peek at `solution/` to compare.
+1. **Vocabulary Boxes First:** Whenever new technical words, flags, or YAML fields appear, a `> [!NOTE]` Vocabulary Box explains them in plain English *before* you have to read a sentence using them.
+2. **Real Theoretical Background:** Each section explains *how* Docker or Kubernetes actually works under the hood in clear, readable prose—no dry bullet-point dumps, and no hand-waving.
+3. **Line-by-Line Worked Examples:** Before you touch TaskPulse, you see a complete, annotated example showing the exact syntax, structure, and *why* every single line is there.
+4. **Guided Step-by-Step Labs + Live Observation:** Each mission walks you through what file to open, how to build it step by step, and how to watch the cluster react in real time, then `./verify.sh` checks your work automatically.
+5. **Save the Real Unguided Challenge for Module 10:** Modules `00`–`09` build your foundation and confidence with generous handholding; **Module 10 (`10-mock-exam`)** is where the training wheels come off for a realistic 2-hour CKAD simulation.
 
 ---
 

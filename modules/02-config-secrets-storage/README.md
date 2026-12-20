@@ -3,32 +3,36 @@
 *CKAD Focus: Domain 3 (Config, Secrets & SecurityContext, 25%) + Domain 1 (Ephemeral & Persistent Volumes, 20%).*
 *Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
+> [!TIP]
+> **How to get the most out of this module:** Today we plug three external building blocks (**ConfigMap**, **Secret**, and **PersistentVolumeClaim**) into the *exact same* `taskpulse-api:1.0` image from Module 00 — with zero Python edits and zero Docker rebuilds. Every section gives you full theory, a complete line-by-line worked example, and a step-by-step walkthrough.
+
 ---
 
 ## The Problem Today
 
-In Module 01, `taskpulse-api:1.0` ran nicely in Kubernetes — except three things make it completely unready for staging or production:
+In Module 01, `taskpulse-api:1.0` started cleanly inside Kubernetes — except three huge gaps make it unready for staging or production:
 
-1. Its environment is stuck on `"development"` and its greeting says `"Welcome to TaskPulse"`. Rebuilding a brand-new Docker image just to tweak a greeting or switch from dev to staging would be a nightmare.
-2. It needs an `API_TOKEN` credential — and baking secrets into Dockerfiles or Git repos is a classic security disaster.
-3. Remember our "glass-top notebook" from Module 00? Everything `server.py` saves to `/data/tasks.json` lives on the container's erasable scratch layer. If the Pod crashes or gets replaced, **every single user task vanishes**.
+1. **Hardcoded defaults:** Its environment is stuck on `"development"` and its greeting says `"Welcome to TaskPulse"`. Rebuilding a brand-new Docker image every time you want to change a greeting or deploy the same code to `staging` vs. `production` would be a nightmare.
+2. **No safe place for credentials:** It needs an `API_TOKEN` secret. Baking passwords or API tokens into Dockerfiles or Git repositories is one of the fastest ways to leak credentials.
+3. **Ephemeral disk:** Remember the "glass-top notebook" (`overlay2` writable layer) from Module 00? Right now, anything `server.py` writes to `/data/tasks.json` lives on the container's temporary scratch sheet. The moment the Pod crashes or gets replaced, **every single user task vanishes forever**.
 
-### The 10-Second Mental Model
+### How Kubernetes Solves All Three (From First Principles)
 
 > [!NOTE]
-> **Vocabulary Box — Quick Terms Used Below**
-> - **RBAC (Role-Based Access Control)** — Kubernetes's permission system that decides *who* (which user or app) is allowed to read or edit specific objects like Secrets.
-> - **`tmpfs`** — A temporary Linux filesystem stored purely in RAM instead of on disk, so mounted Secret files disappear immediately when the Pod stops.
-> - *(We unpack **ConfigMap**, **Secret**, **PVC/PV**, and **`fsGroup`** in detail in the Vocabulary Box at the start of each Part below!)*
+> **Vocabulary Box — High-Level Concepts**
+> - **Decoupling Config from Code** — The core cloud-native rule ("build one image once, run it anywhere"): keep your container image generic, and inject environment-specific settings, credentials, and storage at runtime.
+> - **RBAC (Role-Based Access Control)** — Kubernetes's built-in permission system controlling *who* (which users or apps) may read or edit sensitive objects like Secrets.
+> - **`tmpfs`** — A Linux filesystem stored purely in RAM rather than on disk. When Kubernetes mounts a Secret as a file into a container, it uses `tmpfs` so sensitive data never touches the node's hard drive and vanishes immediately when the Pod stops.
+> - *(We unpack **ConfigMap**, **Secret**, **PVC/PV/StorageClass**, and **`fsGroup`** in detail in each Part below!)*
 
-Today we plug three separate attachments into the **exact same `taskpulse-api:1.0` image** (zero code edits, zero rebuilds!):
+Think of today's three attachments plugged into the **same `taskpulse-api:1.0` container**:
 
-- **ConfigMap** = a **settings card** slipped under the apartment door (non-sensitive settings or config files — injected as env vars or mounted files).
-- **Secret** = a **folded envelope** for sensitive values like tokens or TLS certs (stored in a separate object so RBAC can lock down who's allowed to read it, and mounted only in RAM `tmpfs` if mounted as a file).
-- **PVC (PersistentVolumeClaim)** = an **external USB hard drive** plugged into `/data`. Even if you throw the whole laptop (Pod) in the trash and buy a new one, plug that same drive in and all your files are still sitting there.
+- **ConfigMap** = a **settings card** slipped under the apartment door (non-sensitive settings or config files — injected as Linux environment variables or mounted read-only files).
+- **Secret** = a **sealed envelope** for sensitive values like tokens, passwords, or TLS certificates (stored as a separate API object so RBAC can lock down who is allowed to read it).
+- **PVC (PersistentVolumeClaim)** = an **external USB hard drive** plugged into `/data`. Even if you destroy the Pod and launch a brand-new Pod tomorrow, plugging in that same PVC brings all your files right back.
 
 ```text
-  [ ConfigMap: taskpulse-config ]         (APP_ENV env + message.txt file)
+  [ ConfigMap: taskpulse-config ]         (APP_ENV env var + message.txt file)
                  │
                  ▼
   [ Secret ] ──▶ [ Pod: taskpulse-api (UID 1000, fsGroup: 1000) ] ◀──▶ [ PVC -> Dynamic PV ]
@@ -36,12 +40,22 @@ Today we plug three separate attachments into the **exact same `taskpulse-api:1.
                                                                         (survives Pod death!)
 ```
 
-> **Initialize your workspace** (`ckad-m02` namespace):
-> ```bash
-> cd ~/ckad-lab/modules/02-config-secrets-storage
-> ./setup.sh
-> ```
-> Take a quick look at what [../../app/api/server.py](../../app/api/server.py) already knows how to read: `APP_ENV`, `/etc/taskpulse/message.txt`, `API_TOKEN`, and `/data/tasks.json`. All we have to do is wire them in!
+### Initialize Your Module 02 Workspace
+
+Run `./setup.sh` to create a fresh **`ckad-m02`** namespace and confirm your Module 00 images are ready:
+
+```bash
+cd ~/ckad-lab/modules/02-config-secrets-storage
+./setup.sh
+```
+
+Take a quick look at what our [`../../app/api/server.py`](../../app/api/server.py) code already knows how to read (lines 27–32):
+- `APP_ENV` environment variable (defaults to `"development"`).
+- `/etc/taskpulse/message.txt` file (defaults to `"Welcome to TaskPulse"` if the file doesn't exist).
+- `API_TOKEN` environment variable (checked by `GET /secret-check`).
+- `/data/tasks.json` file (reads/writes tasks for `GET /tasks` and `POST /tasks`).
+
+The app is already waiting for all four — let's wire them up one by one!
 
 ---
 
@@ -49,41 +63,90 @@ Today we plug three separate attachments into the **exact same `taskpulse-api:1.
 
 > [!NOTE]
 > **Vocabulary Box — ConfigMaps & How Pods Read Them**
-> - **ConfigMap** — A Kubernetes object stored in `etcd` that holds non-sensitive settings (`key: value` pairs or whole config files) separately from your container image.
-> - **`--from-literal` vs. `--from-file`** — Flags for `kubectl create configmap`: `--from-literal=KEY=VAL` types a value straight on the command line, while `--from-file=path/to/file` loads the contents of a local file into the ConfigMap.
-> - **`configMapKeyRef` (Env Var Injection)** — Pulls a single ConfigMap key into a container environment variable (or use `envFrom.configMapRef` for all keys at once). Env vars are frozen at startup and need a Pod restart to pick up edits.
-> - **Volume Mount (File Projection)** — Mounts a ConfigMap as real files inside a container directory (one file per key). Unlike env vars, `kubelet` automatically syncs updates into the running Pod unless you mount a single file via **`subPath`**.
+> - **ConfigMap (`cm`)** — A namespace-scoped Kubernetes object (`apiVersion: v1`) stored in `etcd` that holds non-sensitive `key: value` pairs or whole config files separately from your container image.
+> - **`--from-literal=KEY=VAL`** — A `kubectl create configmap` flag that passes a key and value directly on the command line. You can repeat it multiple times in one command.
+> - **`--from-file=<path>`** — A `kubectl create configmap` flag that reads a local file on disk and stores it using the filename as the key and the file contents as the value.
+> - **`configMapKeyRef` vs. `envFrom.configMapRef`** — Two ways to inject ConfigMap values as container environment variables: `configMapKeyRef` picks *one specific key* (and lets you rename the env var), while `envFrom.configMapRef` imports *every key* at once.
+> - **ConfigMap Volume Mount (File Projection)** — Mounts a ConfigMap as a real directory inside the container where each key becomes a file (e.g., key `message.txt` becomes `/etc/taskpulse/message.txt`).
+> - **`subPath`** — An optional `volumeMount` setting that mounts just one single file without hiding other files in the target folder — **caveat:** mounting with `subPath` disables automatic live updates!
 
-A **ConfigMap** holds non-sensitive key-value pairs in `etcd`. Notice something neat: a *single* ConfigMap can hold both tiny settings (`APP_ENV=staging`) and whole text/config files (`message.txt=Hello...`).
+### Deep Dive: How ConfigMaps Deliver Data Into a Linux Container
 
-Later, your Pod chooses how to consume each key:
-- **As an environment variable** (`configMapKeyRef` for one key, or `envFrom.configMapRef` for all keys). Simple, *but static*: if you edit the ConfigMap later, an already-running process won't see the change until the Pod restarts.
-- **As a mounted file** (`volumes[].configMap` + `volumeMounts`). Each key becomes a filename inside the directory — and kubelet **live-syncs updates** into the running container (~1 minute) as long as you don't use `subPath`!
+A single **ConfigMap** can store both short values (like `APP_ENV: staging`) and full text/config files (like `message.txt: Hello...` or `nginx.conf: ...`). Once the ConfigMap exists in your namespace, any Pod in that namespace can consume its keys in **two very different ways**:
 
-### Mission 1: Create ConfigMap `taskpulse-config`
+1. **As Linux Environment Variables (`env` / `envFrom`):**
+   - `kubelet` passes the key's value into the container's process environment when the container starts (just like running `APP_ENV=staging python3 server.py` in bash).
+   - **Important Linux rule:** In Linux, a process's environment block is **frozen at startup**. If you edit the ConfigMap later while the Pod is already running, the running Python process will **not** see the new `APP_ENV` until you recreate/restart the Pod.
+2. **As Mounted Files (`volumes` + `volumeMounts`):**
+   - `kubelet` creates a directory on disk containing one file per key (e.g., `/etc/taskpulse/message.txt`) and bind-mounts it into the container.
+   - **Bonus feature:** If you edit the ConfigMap later, `kubelet` **automatically re-syncs the mounted files** inside the running container (typically within ~60 seconds) without restarting the Pod — as long as you did *not* use `subPath`!
 
-Create a ConfigMap in namespace **`ckad-m02`**:
-- **Name:** `taskpulse-config`
-- **Keys:**
-  - `APP_ENV` = `staging`
-  - `message.txt` = `Hello from CKAD ConfigMap!`
+### Annotated Worked Example: Creating a ConfigMap for `hello-notes`
 
-<details>
-<summary>Stuck? Open a nudge</summary>
+You can create a ConfigMap either **imperatively** (fastest on CKAD!) or **declaratively** with YAML. Both produce the exact same object in Kubernetes:
 
-Check `kubectl create configmap --help`. You can pass `--from-literal` twice in one command:
-`kubectl -n ckad-m02 create configmap taskpulse-config --from-literal=APP_ENV=staging --from-literal='message.txt=Hello from CKAD ConfigMap!'`
-*(Use single quotes around the exclamation mark `!` so bash doesn't try history expansion!)*
+**Option A — Fast Imperative CLI (1 command!):**
+```bash
+kubectl -n demo-ns create configmap notes-config \
+  --from-literal=NOTES_ENV=production \
+  --from-literal='banner.txt=Welcome to Hello Notes!'
+#                ^                                   ^
+#                Always wrap values containing spaces or `!` in SINGLE quotes in bash!
+#                (In interactive bash, an unquoted `!` triggers history expansion errors!)
+```
 
-</details>
+**Option B — Equivalent Declarative YAML (`notes-config.yaml`):**
+```yaml
+apiVersion: v1                  # Core API group
+kind: ConfigMap                 # Object type
+metadata:
+  name: notes-config            # Name Pods will reference later
+  namespace: demo-ns            # Must be in the SAME namespace as the Pod!
+data:                           # Map of key: value pairs (notice NO `spec:` on ConfigMaps!)
+  NOTES_ENV: "production"       # Key 1 -> we can inject this as an env var
+  banner.txt: "Welcome to Hello Notes!"  # Key 2 -> we can mount this as a file
+```
+*(Notice a handy YAML detail: ConfigMaps and Secrets use top-level **`data:`** instead of `spec:`!)*
+
+---
+
+### Mission 1: Step-by-Step Guide — Create ConfigMap `taskpulse-config`
+
+Let's create **`taskpulse-config`** in namespace **`ckad-m02`** holding two keys:
+- `APP_ENV` = `staging`
+- `message.txt` = `Hello from CKAD ConfigMap!`
+
+#### Step 1: Run `kubectl create configmap`
+
+Pay close attention to the **single quotes** around `'message.txt=Hello from CKAD ConfigMap!'` so bash doesn't choke on the spaces or the `!`:
+
+```bash
+kubectl -n ckad-m02 create configmap taskpulse-config \
+  --from-literal=APP_ENV=staging \
+  --from-literal='message.txt=Hello from CKAD ConfigMap!'
+```
+
+**What Kubernetes is doing right now:** `kube-apiserver` stores this key-value map in `etcd` under namespace `ckad-m02`. Nothing is running yet — it's just a settings card ready to be plugged into our Pod in Part 4.
 
 #### Watch What's Happening Under the Hood
+
+Inspect the ConfigMap you just created:
 
 ```bash
 kubectl -n ckad-m02 describe configmap taskpulse-config
 ```
 
-You should see both `APP_ENV` and `message.txt` stored cleanly under `Data`.
+**What healthy output looks like:**
+Under `Data`, you should see:
+```text
+APP_ENV:
+----
+staging
+
+message.txt:
+----
+Hello from CKAD ConfigMap!
+```
 
 ---
 
@@ -91,42 +154,78 @@ You should see both `APP_ENV` and `message.txt` stored cleanly under `Data`.
 
 > [!NOTE]
 > **Vocabulary Box — Secrets & Base64**
-> - **Secret** — A Kubernetes object dedicated to sensitive values (API tokens, passwords, TLS certificates) so cluster RBAC can restrict access separately from ordinary ConfigMaps.
-> - **`Opaque` (`generic`)** — The default Secret type for arbitrary key-value pairs (other common CKAD types are `kubernetes.io/tls` for HTTPS certs and `kubernetes.io/dockerconfigjson` for private registry credentials).
-> - **Base64 Encoding (vs. Encryption)** — A reversible text format (`base64 -d` decodes it instantly) used so binary or multi-line values fit cleanly in YAML. It is **not** encryption — real security comes from RBAC and `etcd` encryption at rest.
-> - **`secretKeyRef`** — The Pod YAML field that injects one specific key from a Secret into a container environment variable (the Secret counterpart to `configMapKeyRef`).
-> - **`stringData` vs. `data`** — In Secret YAML, `data:` requires already-base64-encoded values, whereas `stringData:` accepts plain text and lets Kubernetes base64-encode it for you.
+> - **Secret** — A namespace-scoped Kubernetes object (`apiVersion: v1`) dedicated to sensitive data (API tokens, database passwords, TLS private keys) so RBAC can guard it separately from ConfigMaps.
+> - **`Opaque` (`generic`)** — The default Secret type for arbitrary key-value pairs. Two other common CKAD types are `kubernetes.io/tls` (for HTTPS `tls.crt` + `tls.key`) and `kubernetes.io/dockerconfigjson` (for private container registry credentials).
+> - **Base64 Encoding (vs. Encryption)** — A reversible text encoding (`echo "..." | base64 -d` reverses it instantly) used so binary files (like certificates) or multi-line text can safely live inside JSON/YAML. Base64 is **NOT** encryption!
+> - **`secretKeyRef`** — The Pod YAML field that pulls one specific key from a Secret into a container environment variable (the Secret counterpart to `configMapKeyRef`).
+> - **`stringData` vs. `data`** — In Secret YAML, `data:` expects values that are *already* base64-encoded, whereas `stringData:` accepts normal plain text and tells the Kubernetes API server to base64-encode them for you automatically.
 
-A **Secret** looks almost identical to a ConfigMap — you'll see three main types on CKAD: `Opaque` (generic key-value pairs, the default), `kubernetes.io/tls` (`tls.crt` + `tls.key`), and `kubernetes.io/dockerconfigjson` (private registry logins).
+### Deep Dive: Why Secrets Exist If Base64 Isn't Encryption
 
-> **Wait — why does `kubectl get secret -o yaml` show scrambled characters like `Y2thZC...`? Is Kubernetes encrypting my token?**
-> Nope! That's just **base64 encoding**, which anyone can reverse in 1 second with `base64 -d`. Think of base64 as folding a note in half so it doesn't accidentally get printed raw. Real security comes from **RBAC** (locking down who can `get secrets`), **etcd encryption at rest**, and never baking secrets into container images. *(Pro tip: when writing Secret YAML by hand, use `stringData:` instead of `data:` and let Kubernetes base64-encode it for you!)*
+Beginners often ask: *"If `base64 -d` reveals a Secret in 1 second, why bother using a Secret instead of a ConfigMap?"*
 
-### Mission 2: Create Secret `taskpulse-secret`
+Great question! Think of base64 as merely **folding a piece of paper in half** so it doesn't accidentally flash across someone's shoulder during a screen share. Real security comes from **four separate protections** Kubernetes gives `Secret` objects that `ConfigMap` objects don't have:
+1. **Separate RBAC permissions:** Cluster admins can allow developers to `get configmaps` while strictly blocking `get secrets`.
+2. **RAM-only mounts (`tmpfs`):** When a Secret is mounted as a file inside a Pod, `kubelet` stores it in memory (`tmpfs`), never writing plaintext credentials to the worker node's disk.
+3. **Scoped delivery:** `kubelet` only fetches a Secret to the exact worker node running a Pod that actually needs it — and deletes it from that node's memory as soon as the Pod stops.
+4. **Encryption at rest:** Production clusters turn on `etcd` encryption specifically for `Secret` resources.
 
-Create an **`Opaque`** (`generic`) Secret in namespace **`ckad-m02`**:
-- **Name:** `taskpulse-secret`
-- **Type:** `Opaque`
-- **Key:** `api-token` = `ckad-super-token-2026`
+### Annotated Worked Example: Creating a Secret for `hello-notes`
 
-<details>
-<summary>Stuck? Open a nudge</summary>
+**Option A — Fast Imperative CLI (auto-encodes to base64 for you!):**
+```bash
+kubectl -n demo-ns create secret generic notes-secret \
+  --from-literal=db-pass=super-secret-123
+#                        └─ `generic` sets `type: Opaque` automatically!
+```
 
-Check `kubectl create secret generic --help`. Imperative creation base64-encodes automatically:
-`kubectl -n ckad-m02 create secret generic taskpulse-secret --from-literal=api-token=ckad-super-token-2026`
+**Option B — Equivalent Declarative YAML (`notes-secret.yaml`):**
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notes-secret
+  namespace: demo-ns
+type: Opaque                    # Generic key-value secret type
+stringData:                     # Plain text! API server converts this into base64 `data:` on apply
+  db-pass: "super-secret-123"
+```
 
-</details>
+```yaml
+❌ Broken — putting plain text directly under `data:` fails with "illegal base64 data"!
+data:
+  db-pass: super-secret-123
+
+✅ Fixed — use `stringData:` in YAML, OR use `kubectl create secret generic --from-literal=...`
+stringData:
+  db-pass: super-secret-123
+```
+
+---
+
+### Mission 2: Step-by-Step Guide — Create Secret `taskpulse-secret`
+
+Let's create an **`Opaque`** (`generic`) Secret named **`taskpulse-secret`** in namespace **`ckad-m02`** with key `api-token` = `ckad-super-token-2026`.
+
+#### Step 1: Run `kubectl create secret generic`
+
+```bash
+kubectl -n ckad-m02 create secret generic taskpulse-secret \
+  --from-literal=api-token=ckad-super-token-2026
+```
 
 #### Watch What's Happening Under the Hood
 
-Prove to yourself that base64 is just encoding, not encryption:
+Inspect the stored YAML (notice the base64 string under `data:`), then prove to yourself that base64 is just reversible encoding by decoding it with `base64 -d`:
 
 ```bash
 kubectl -n ckad-m02 get secret taskpulse-secret -o yaml
 kubectl -n ckad-m02 get secret taskpulse-secret -o jsonpath='{.data.api-token}' | base64 -d; echo
 ```
 
-You should see `type: Opaque` and your decoded token `ckad-super-token-2026` printed right back.
+**What healthy output looks like:**
+- The first command shows `type: Opaque` and `api-token: Y2thZC1zdXBlci10b2tlbi0yMDI2`.
+- The second command decodes that string right back to **`ckad-super-token-2026`**.
 
 ---
 
@@ -134,120 +233,382 @@ You should see `type: Opaque` and your decoded token `ckad-super-token-2026` pri
 
 > [!NOTE]
 > **Vocabulary Box — Ephemeral & Persistent Storage**
-> - **Ephemeral vs. Persistent Storage** — *Ephemeral* storage disappears forever when its Pod is deleted; *persistent* storage lives independently outside the Pod so your files survive crashes and replacements.
-> - **`emptyDir`** — A temporary (ephemeral) empty folder created when a Pod starts, shared across containers inside that Pod, and erased when the Pod is deleted.
-> - **PersistentVolume (PV)** — A cluster-wide object representing an actual piece of durable disk (with capacity, access mode, and a **`reclaimPolicy`**: `Delete` wipes the disk when released, `Retain` keeps the data).
-> - **PersistentVolumeClaim (PVC)** — A namespace-scoped request ("ticket") written by a developer asking Kubernetes for durable storage of a chosen size (e.g., `100Mi`) and access mode.
-> - **`StorageClass`** — A cluster-wide storage profile (like `standard` in `kind` or `gp3` on AWS) whose **provisioner** automatically creates a matching PV on demand whenever a PVC asks for one.
-> - **`AccessModes` (`ReadWriteOnce` / RWO)** — Rules for how nodes may mount a volume: `ReadWriteOnce` (`RWO`, read/write by one node), `ReadOnlyMany` (`ROX`, read-only by many nodes), `ReadWriteMany` (`RWX`, read/write by many nodes), or `ReadWriteOncePod` (`RWOP`, one Pod only).
-> - **`WaitForFirstConsumer`** — A `StorageClass` binding mode that holds off creating and attaching the PV until a Pod actually mounts the PVC, ensuring the disk is created on the exact worker node where the Pod lands.
+> - **Ephemeral vs. Persistent Storage** — *Ephemeral* storage disappears when the Pod is deleted; *persistent* storage lives independently outside the Pod so your files survive crashes, restarts, and Pod deletions.
+> - **`emptyDir`** — A temporary (ephemeral) empty directory created on the node when a Pod starts, shared across containers inside that Pod, and deleted forever when the Pod is removed.
+> - **PersistentVolume (`PV`)** — A *cluster-scoped* object representing an actual slice of durable disk (capacity, access mode, and **`reclaimPolicy`**: `Delete` wipes the disk when the claim is deleted; `Retain` keeps the data for manual recovery).
+> - **PersistentVolumeClaim (`PVC`)** — A *namespace-scoped* storage request ("claim ticket") written by an app developer asking Kubernetes for durable disk of a specific size (e.g., `100Mi`) and access mode.
+> - **`StorageClass` (`sc`)** — A *cluster-scoped* storage profile (like `standard` in `kind`, or `gp3` on AWS / `pd-ssd` on GCP) whose **provisioner** automatically creates a matching PV on demand whenever a PVC asks for one (**dynamic provisioning**).
+> - **`AccessModes`** — Rules for how worker nodes may mount a volume:
+>   - `ReadWriteOnce` (**`RWO`**) — read/write by a single node at a time (most common for block disks and `kind`!).
+>   - `ReadOnlyMany` (**`ROX`**) — read-only by many nodes simultaneously.
+>   - `ReadWriteMany` (**`RWX`**) — read/write by many nodes simultaneously (e.g., NFS / shared file storage).
+>   - `ReadWriteOncePod` (**`RWOP`**) — read/write by strictly one single Pod.
+> - **`WaitForFirstConsumer`** — A `StorageClass` binding mode that waits to create and attach the PV until a Pod actually mounts the PVC, ensuring the disk is created on the exact worker node (or cloud availability zone) where the Pod lands.
 
-When you need storage that outlives a Pod, Kubernetes splits the job cleanly into three layers (unlike `emptyDir`, which is just Pod-scoped scratch space that dies with the Pod):
+### Deep Dive: Why Kubernetes Splits Storage Into 3 Objects
 
-1. **`StorageClass`** *(cluster-scoped)* — A storage "menu option" (like `standard` here in `kind`, or `gp3` on AWS) wired to a provisioner that creates disks automatically on demand.
-2. **`PersistentVolume` (PV)** *(cluster-scoped)* — The actual piece of disk (with capacity, access mode, and `reclaimPolicy: Delete` or `Retain`).
-3. **`PersistentVolumeClaim` (PVC)** *(namespaced)* — Your developer "ticket" requesting a size (`100Mi`) and an **access mode**: `ReadWriteOnce` (`RWO`, one node), `ReadOnlyMany` (`ROX`), `ReadWriteMany` (`RWX`, many nodes like NFS), or `ReadWriteOncePod` (`RWOP`, one Pod only).
+Why doesn't a Pod just write `disk: /dev/sdb1` in its YAML? Because developers shouldn't have to care whether the cluster runs on AWS EBS, Google Persistent Disk, Ceph, or a local `kind` host directory!
 
-Before creating your PVC, peek at our cluster's StorageClass:
+Instead, Kubernetes separates **who asks for storage** from **how storage is built**:
+
+```text
+  Developer writes (in namespace ckad-m02):
+    [ PVC: taskpulse-data-pvc ]  "I need 100Mi, ReadWriteOnce"
+                 │
+                 │  Uses default StorageClass (`standard`)
+                 ▼
+    [ StorageClass: standard ]   "WaitForFirstConsumer -> dynamic hostpath provisioner"
+                 │
+                 │  Once a Pod mounts the PVC, provisioner auto-creates:
+                 ▼
+    [ PV: pvc-xxxx-xxxx ]        Actual durable directory on that exact worker node!
+```
+
+Let's inspect our `kind` cluster's StorageClass right now:
+
 ```bash
 kubectl get storageclass
 kubectl describe storageclass standard
 ```
-Notice `VolumeBindingMode: WaitForFirstConsumer`!
+
+Look at two lines in the output:
+- `standard (default)` — because it is marked `(default)`, any PVC that omits `storageClassName` automatically uses `standard`.
+- `VolumeBindingMode: WaitForFirstConsumer` — remember this!
+
+### Annotated Worked Example: Complete PVC YAML for `hello-notes`
+
+Here is a complete, minimal PersistentVolumeClaim requesting `200Mi` of `ReadWriteOnce` storage using the cluster's default StorageClass:
+
+```yaml
+apiVersion: v1                  # Core API group
+kind: PersistentVolumeClaim     # Object type (short CLI name: `pvc`)
+metadata:
+  name: hello-notes-pvc         # Name your Pod will reference in `claimName:`
+  namespace: demo-ns            # Must be in the SAME namespace as the Pod!
+spec:
+  accessModes:                  # List of access modes (note the `- `)
+    - ReadWriteOnce             # Read/write on a single worker node
+  resources:
+    requests:
+      storage: 200Mi            # Minimum disk size requested (`Mi` = Mebibytes, `Gi` = Gibibytes)
+```
+*(Because we omit `storageClassName:`, Kubernetes automatically selects the cluster's default `standard` StorageClass.)*
+
+---
+
+### Mission 3: Step-by-Step Guide — Create PersistentVolumeClaim `taskpulse-data-pvc`
 
 > **Before You Run It — Predict!**
-> You are about to create `taskpulse-data-pvc` *before* creating any Pod. Right after `kubectl apply`, will `kubectl -n ckad-m02 get pvc` show `Bound` or `Pending`? Think about what `WaitForFirstConsumer` means!
+> You are about to create `taskpulse-data-pvc` *before* creating any Pod that mounts it. Right after `kubectl apply -f pvc.yaml`, will `kubectl -n ckad-m02 get pvc` show **`Bound`** or **`Pending`**? Think back to `VolumeBindingMode: WaitForFirstConsumer`!
 
-### Mission 3: Create PersistentVolumeClaim `taskpulse-data-pvc`
+#### Step 1: Copy the starter PVC template and open it
 
-Create a PVC in namespace **`ckad-m02`** (start from `starter/pvc.yaml.starter`):
-- **Name:** `taskpulse-data-pvc`
-- **Access Mode:** `ReadWriteOnce`
-- **Storage Request:** `100Mi`
-- **StorageClass:** omit `storageClassName` (or set `standard`) to use the cluster's default `standard` StorageClass
+```bash
+cd ~/ckad-lab/modules/02-config-secrets-storage
+cp starter/pvc.yaml.starter pvc.yaml
+nano pvc.yaml
+```
+
+#### Step 2: Fill in the two `# TODO` lines in `pvc.yaml`
+
+Using the `hello-notes-pvc` example above as your model:
+1. Under `accessModes:`, add `- ReadWriteOnce` (indented 4 spaces under `spec:` — aligned with the `# TODO` comment).
+2. Under `requests:`, add `storage: 100Mi` (indented 6 spaces).
 
 <details>
-<summary>Stuck? Open a nudge</summary>
+<summary>Double-check your complete pvc.yaml</summary>
 
-Check `kubectl explain pvc.spec` and `kubectl explain pvc.spec.resources`. Under `spec:`, you need `accessModes: [ReadWriteOnce]` and `resources.requests.storage: 100Mi`.
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: taskpulse-data-pvc
+  namespace: ckad-m02
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Mi
+```
 
 </details>
 
-#### Watch What's Happening Under the Hood
+Save and close `pvc.yaml`.
+
+#### Step 3: Apply `pvc.yaml` and inspect its status
 
 ```bash
+kubectl apply -f pvc.yaml
 kubectl -n ckad-m02 get pvc
 kubectl -n ckad-m02 describe pvc taskpulse-data-pvc
 ```
 
-Was your prediction right? It sits in **`Pending`** with the event `waiting for first consumer to be created before binding`! Why? Because `standard` creates a directory on a specific worker node — Kubernetes smartly waits to see *which* worker node your Pod lands on before provisioning the disk there.
+**What healthy output looks like:**
+Was your prediction right?! `kubectl get pvc` shows **`STATUS: Pending`**, and `describe pvc` shows the event:
+`waiting for first consumer to be created before binding`.
+
+That is 100% normal and expected! Because `standard` uses `WaitForFirstConsumer`, Kubernetes is smartly waiting until we create our `taskpulse-api` Pod in Part 4 so it knows *which* worker node (`ckad-lab-worker` vs. `ckad-lab-worker2`) to provision the disk on.
 
 ---
 
 ## Part 4: Wiring Everything Into `taskpulse-api` (and the `fsGroup` Trap!)
 
 > [!NOTE]
-> **Vocabulary Box — Mounting Volumes & Fixing Non-Root Permissions**
-> - **`volumes` vs. `volumeMounts`** — A two-step link in Pod YAML: `spec.volumes` declares *what* storage source to attach to the Pod (a PVC, ConfigMap, or `emptyDir`) under a nickname; `spec.containers[].volumeMounts` plugs that nickname into a specific folder path (`mountPath`, like `/data`) inside a container.
-> - **`securityContext.fsGroup`** — A Pod-level setting telling `kubelet` to change group ownership (`chgrp`) and enable group-write + `setgid` (`g+ws`) on mounted volumes before your container starts, so non-root UIDs (like `1000`) can write files there.
-> - **`Pending` vs. `Bound` (PVC Status)** — `Pending` means the PVC has no PV attached yet (for example, waiting for a Pod under `WaitForFirstConsumer`); `Bound` means a PV is provisioned and actively linked to that PVC.
+> **Vocabulary Box — Mounting Volumes & Non-Root Linux Permissions**
+> - **`spec.volumes` vs. `spec.containers[].volumeMounts`** — A two-step link in Pod YAML:
+>   1. **`spec.volumes`** (Pod level) declares *what* storage source to attach to the Pod (a PVC, ConfigMap, Secret, or `emptyDir`) and gives it a local nickname (`name: data-vol`).
+>   2. **`spec.containers[].volumeMounts`** (Container level) plugs that **exact same nickname** (`name: data-vol`) into a directory path (`mountPath: /data`) inside the container's filesystem.
+> - **`configMap.items`** — An optional filter inside a ConfigMap volume definition that chooses *only specific keys* (e.g., `message.txt`) to appear as files in the mounted directory, keeping unrelated keys (like `APP_ENV`) out of `/etc/taskpulse/`.
+> - **`securityContext.fsGroup`** — A **Pod-level** setting telling `kubelet` to run `chgrp <GID>` and `chmod g+ws` (group-write + `setgid`) on mounted volumes *before* starting your containers, so non-root users (like UID `1000`) can write files to freshly provisioned disks.
+> - **`Pending` vs. `Bound` (PVC Status)** — `Pending` means no PV is attached yet; `Bound` means a PV is provisioned and actively linked to the PVC.
 
-Now let's connect our ConfigMap, Secret, and PVC to `taskpulse-api:1.0`. Before you write the YAML, meet one of the most realistic Linux + Kubernetes bugs you will ever hit in production — and on CKAD:
+### Deep Dive: The Two-Step Volume Link & The Famous `fsGroup` Permission Trap
 
-Remember in Module 00 we made `taskpulse-api:1.0` run as non-root **UID `1000`**? When `kind` creates a fresh host directory for your PVC and mounts it on top of `/data`, that brand-new host directory is owned by **`root:root` (`0755`)** — completely covering up the `1000:1000` `/data` folder we baked into the image!
+#### 1. How `volumes` and `volumeMounts` connect (Match the Nicknames!)
 
-If you mount that PVC without fixing permissions, `POST /tasks` explodes with `Permission denied: '/data/tasks.json'`.
+Think of `spec.volumes` as plugging cables into the back of the Pod, and `volumeMounts` as connecting the other end of each cable to a folder inside your container. The **only thing that connects them** is matching `name:` strings!
+
+```text
+  Container (`api`) volumeMounts:                 Pod spec.volumes:
+  ┌──────────────────────────────┐                ┌────────────────────────────────────────┐
+  │ name: config-msg ────────────┼──must match───▶│ name: config-msg                       │
+  │ mountPath: /etc/taskpulse    │                │ configMap: { name: taskpulse-config }  │
+  │ readOnly: true               │                └────────────────────────────────────────┘
+  │                              │
+  │ name: data-vol ──────────────┼──must match───▶┌────────────────────────────────────────┐
+  │ mountPath: /data             │                │ name: data-vol                         │
+  └──────────────────────────────┘                │ persistentVolumeClaim:                 │
+                                                  │   claimName: taskpulse-data-pvc        │
+                                                  └────────────────────────────────────────┘
+```
+
+#### 2. The Classic Non-Root + PVC Permission Trap (`fsGroup`)
+
+Remember in Module 00 we carefully made `taskpulse-api:1.0` run as non-root **UID `1000`** (`USER 1000`) and chowned `/data` to `1000:1000` inside the image?
+
+Here is the real-world Linux surprise: **mounting a brand-new host volume at `/data` completely hides whatever `/data` folder was baked into the image!** And the brand-new directory created by `kind`'s storage provisioner is owned by **`root:root` (`0755`)**!
+
+Without `fsGroup`, `server.py` (running as UID `1000`) tries to write `/data/tasks.json` and immediately crashes with **`PermissionError: [Errno 13] Permission denied: '/data/tasks.json'`** (HTTP 500).
 
 ```yaml
-❌ Broken — mounted /data is root:root (0755), so UID 1000 cannot write!
-# (or putting fsGroup inside spec.containers[].securityContext — invalid field!)
+❌ Broken — mounted /data is root:root (0755), so UID 1000 gets Permission Denied!
+# (Also broken: putting fsGroup inside spec.containers[0].securityContext — Kubernetes rejects it!)
 
-✅ Fixed — Pod-level securityContext tells kubelet to chgrp 1000 + g+ws on /data before start
+✅ Fixed — Pod-level spec.securityContext tells kubelet to chgrp 1000 + g+ws on /data before start!
 spec:
   securityContext:
     fsGroup: 1000
 ```
 
-> **Wait — why does `fsGroup` live under *Pod-level* `spec.securityContext` instead of *container-level* `spec.containers[].securityContext`?**
-> Because volumes belong to the **Pod** (the shared kitchen!) and can be mounted by multiple containers. Setting `fsGroup: 1000` at the Pod level tells kubelet to set group ownership on the mounted volumes once for everyone in the Pod.
+> **Why does `fsGroup` belong at the Pod level (`spec.securityContext`) instead of inside a container?**
+> Because volumes belong to the whole **Pod** (the shared kitchen!) and can be mounted by multiple containers. Setting `fsGroup: 1000` at the Pod level tells `kubelet` to apply group ownership (`GID 1000`, `drwxrwsr-x`) to the Pod's mounted volumes before launching any container.
 
-### Mission 4: Deploy `taskpulse-api` Wired to ConfigMap, Secret & PVC
+---
 
-Create Pod **`taskpulse-api`** in namespace **`ckad-m02`** (start from `starter/pod.yaml.starter`):
-- **Pod name:** `taskpulse-api`, **Container name:** `api`
-- **Image:** `taskpulse-api:1.0` (`imagePullPolicy: IfNotPresent`), containerPort `8080`
-- **Pod-level SecurityContext:** `spec.securityContext.fsGroup: 1000`
-- **Environment variables:**
-  1. `APP_ENV` from ConfigMap `taskpulse-config`, key `APP_ENV` (`configMapKeyRef`)
-  2. `API_TOKEN` from Secret `taskpulse-secret`, key `api-token` (`secretKeyRef`)
-- **Volume mounts:**
-  1. ConfigMap `taskpulse-config` (projecting key `message.txt`) mounted at `/etc/taskpulse` so the app reads `/etc/taskpulse/message.txt`
-  2. PVC `taskpulse-data-pvc` mounted at `/data`
+### Annotated Worked Example: Complete Wired Pod YAML for `hello-notes`
+
+Read every single block of this complete, real Pod YAML for our fictional **`hello-notes`** app before editing `taskpulse-api`. Notice the exact indentation of every single field!
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hello-notes
+  namespace: demo-ns
+  labels:
+    app: hello-notes
+spec:
+  # 1. Pod-level securityContext: kubelet sets group=1000 & g+ws on mounted volumes!
+  securityContext:
+    fsGroup: 1000
+
+  containers:
+    - name: web
+      image: hello-notes:0.1
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 9000
+
+      # 2. Environment variables pulled from a ConfigMap and a Secret
+      env:
+        - name: NOTES_ENV               # Name of the env var inside Python (os.environ["NOTES_ENV"])
+          valueFrom:
+            configMapKeyRef:            # Pull 1 specific key from a ConfigMap
+              name: notes-config        # ConfigMap object name
+              key: NOTES_ENV            # Key inside that ConfigMap
+        - name: DB_PASSWORD             # Name of the env var inside Python
+          valueFrom:
+            secretKeyRef:               # Pull 1 specific key from a Secret
+              name: notes-secret        # Secret object name
+              key: db-pass              # Key inside that Secret (Kubernetes auto-decodes base64!)
+
+      # 3. Plug our two Pod volumes into folders inside this container
+      volumeMounts:
+        - name: banner-vol              # Matches `spec.volumes[0].name` below!
+          mountPath: /etc/notes         # Folder path inside container -> /etc/notes/banner.txt
+          readOnly: true                # Good practice: config files shouldn't be modified by app
+        - name: storage-vol             # Matches `spec.volumes[1].name` below!
+          mountPath: /var/notes         # Folder path inside container where app writes data
+
+  # 4. Declare the Pod's volumes (sibling of `containers:`, indented 2 spaces under `spec:`)
+  volumes:
+    - name: banner-vol                  # Local nickname matched by volumeMounts above
+      configMap:
+        name: notes-config              # Existing ConfigMap name
+        items:                          # Optional filter: project ONLY banner.txt (not NOTES_ENV!)
+          - key: banner.txt             # Key name inside the ConfigMap
+            path: banner.txt            # Filename created inside mountPath (/etc/notes/banner.txt)
+    - name: storage-vol                 # Local nickname matched by volumeMounts above
+      persistentVolumeClaim:
+        claimName: hello-notes-pvc      # Existing PVC name
+```
+
+Take 15 seconds to trace the indentation of **`volumes:`** at the bottom: it aligns directly with **`containers:`** and **`securityContext:`** (2 spaces under `spec:`), NOT inside `containers:`! That is the #1 indentation mistake people make on their first volume Pod.
+
+---
+
+### Mission 4: Step-by-Step Guide — Deploy `taskpulse-api` Wired to ConfigMap, Secret & PVC
+
+Now let's wire **`taskpulse-config`**, **`taskpulse-secret`**, and **`taskpulse-data-pvc`** into Pod **`taskpulse-api`** in namespace **`ckad-m02`**!
+
+#### Step 1: Copy the starter Pod template and open it
+
+```bash
+cd ~/ckad-lab/modules/02-config-secrets-storage
+cp starter/pod.yaml.starter pod.yaml
+nano pod.yaml
+```
+
+You'll see 7 clear `# TODO` comments inside `pod.yaml`. Let's fill them in block by block!
+
+#### Step 2: Fill in `pod.yaml` block by block
+
+1. **Under `# TODO 1` (Pod-level `securityContext`, indented 2 spaces under `spec:`):**
+   ```yaml
+     securityContext:
+       fsGroup: 1000
+   ```
+2. **Under `# TODO 2` & `# TODO 3` (Inside `containers[0].env:`, indented 8 spaces):**
+   Wire `APP_ENV` from ConfigMap `taskpulse-config` (key `APP_ENV`) and `API_TOKEN` from Secret `taskpulse-secret` (key `api-token`):
+   ```yaml
+         env:
+           - name: APP_ENV
+             valueFrom:
+               configMapKeyRef:
+                 name: taskpulse-config
+                 key: APP_ENV
+           - name: API_TOKEN
+             valueFrom:
+               secretKeyRef:
+                 name: taskpulse-secret
+                 key: api-token
+   ```
+3. **Under `# TODO 4` & `# TODO 5` (Inside `containers[0].volumeMounts:`, indented 8 spaces):**
+   Mount the ConfigMap volume (`config-msg`) at `/etc/taskpulse` (`readOnly: true`) and the PVC volume (`data-vol`) at `/data`:
+   ```yaml
+         volumeMounts:
+           - name: config-msg
+             mountPath: /etc/taskpulse
+             readOnly: true
+           - name: data-vol
+             mountPath: /data
+   ```
+4. **Under `# TODO 6` & `# TODO 7` (Under Pod-level `spec.volumes:`, indented 4 spaces):**
+   Define `config-msg` (projecting key `message.txt` from `taskpulse-config`) and `data-vol` (referencing `taskpulse-data-pvc`):
+   ```yaml
+     volumes:
+       - name: config-msg
+         configMap:
+           name: taskpulse-config
+           items:
+             - key: message.txt
+               path: message.txt
+       - name: data-vol
+         persistentVolumeClaim:
+           claimName: taskpulse-data-pvc
+   ```
 
 <details>
-<summary>Stuck? Open a nudge</summary>
+<summary>Double-check your complete pod.yaml before applying</summary>
 
-- Confirm exact YAML paths with:
-  - `kubectl explain pod.spec.containers.env.valueFrom` (`configMapKeyRef` and `secretKeyRef`, each with `name:` and `key:`)
-  - `kubectl explain pod.spec.volumes.configMap` (`name: taskpulse-config`, plus optional `items: [{key: message.txt, path: message.txt}]` so only `message.txt` appears in `/etc/taskpulse/`)
-  - `kubectl explain pod.spec.volumes.persistentVolumeClaim` (`claimName: taskpulse-data-pvc`)
-- Double-check `fsGroup: 1000` is under `spec.securityContext`, NOT inside `spec.containers[0]`.
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m02
+  labels:
+    app: taskpulse
+    tier: api
+spec:
+  securityContext:
+    fsGroup: 1000
+  containers:
+    - name: api
+      image: taskpulse-api:1.0
+      imagePullPolicy: IfNotPresent
+      ports:
+        - containerPort: 8080
+      env:
+        - name: APP_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: taskpulse-config
+              key: APP_ENV
+        - name: API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: taskpulse-secret
+              key: api-token
+      volumeMounts:
+        - name: config-msg
+          mountPath: /etc/taskpulse
+          readOnly: true
+        - name: data-vol
+          mountPath: /data
+  volumes:
+    - name: config-msg
+      configMap:
+        name: taskpulse-config
+        items:
+          - key: message.txt
+            path: message.txt
+    - name: data-vol
+      persistentVolumeClaim:
+        claimName: taskpulse-data-pvc
+```
 
 </details>
 
-#### Watch What's Happening Under the Hood
+Save and close `pod.yaml`.
 
-Watch the PVC flip from `Pending` to `Bound`, check Linux permissions on `/data`, and test both live endpoints:
+#### Step 3: Apply `pod.yaml` and wait for `Running` (`1/1`)
 
 ```bash
-# PVC is now Bound and a dynamic PV appeared!
+kubectl apply -f pod.yaml
+kubectl -n ckad-m02 get pod taskpulse-api -w
+```
+*(Press `Ctrl+C` once `STATUS` becomes `Running` and `READY` shows `1/1` — usually within 3–5 seconds!)*
+
+**What Kubernetes just did behind the scenes:**
+1. `kube-scheduler` picked a worker node for `taskpulse-api`.
+2. Seeing a consumer for `taskpulse-data-pvc`, the `standard` StorageClass provisioner dynamically created a real **PersistentVolume (PV)** on that exact node and flipped your PVC from `Pending` → **`Bound`**.
+3. `kubelet` mounted the PV at `/data`, applied `fsGroup: 1000` (`chgrp 1000` + `chmod g+ws`), projected `message.txt` into `/etc/taskpulse/message.txt`, injected `APP_ENV` and decoded `API_TOKEN` as env vars, and started `taskpulse-api:1.0`!
+
+#### Watch What's Happening Under the Hood
+
+Inspect the Bound PVC, check Linux permissions on `/data`, verify the mounted ConfigMap file, and hit both live HTTP endpoints:
+
+```bash
+# 1. Watch the PVC now show Bound (and see the dynamically provisioned PV!)
 kubectl -n ckad-m02 get pvc,pv
 
-# Check permissions on /data and the mounted ConfigMap file
+# 2. Check Linux permissions on /data and read the mounted ConfigMap file
 kubectl -n ckad-m02 exec taskpulse-api -- ls -ld /data
 kubectl -n ckad-m02 exec taskpulse-api -- cat /etc/taskpulse/message.txt; echo
 
-# Hit the live HTTP endpoints
+# 3. Hit GET / and GET /secret-check inside the container
 kubectl -n ckad-m02 exec taskpulse-api -- \
   python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/').read().decode())"
 
@@ -255,20 +616,25 @@ kubectl -n ckad-m02 exec taskpulse-api -- \
   python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/secret-check').read().decode())"
 ```
 
-Look closely at `ls -ld /data`: you'll see `drwxrwsr-x` with group `1000` (`appuser`) — that `s` (`setgid`) and `w` is kubelet's `fsGroup: 1000` magic! And `/` now returns `"environment": "staging"` + `"message": "Hello from CKAD ConfigMap!"`, while `/secret-check` returns `{"configured": true, "source": "env", "length": 21}`.
+**What healthy output looks like:**
+- `get pvc` shows `taskpulse-data-pvc` with `STATUS: Bound` and `ACCESS MODES: RWO`.
+- `ls -ld /data` shows **`drwxrwsr-x ... root appuser ... /data`** — notice the group is `appuser` (`1000`) and the `w` + `s` (`setgid`) permissions came straight from `fsGroup: 1000`!
+- `cat /etc/taskpulse/message.txt` prints `Hello from CKAD ConfigMap!`.
+- `GET /` prints JSON containing `"environment": "staging"` AND `"message": "Hello from CKAD ConfigMap!"`.
+- `GET /secret-check` prints `{"configured": true, "source": "env", "length": 21}` — proving the decoded `API_TOKEN` arrived safely without leaking its value!
 
 ---
 
 ## Part 5: Prove Your Data Actually Persists
 
-Let's test writing real data to `/data/tasks.json` through the HTTP API.
+Now let's test writing real data through the HTTP API (`POST /tasks`) onto `/data/tasks.json` inside our PVC.
 
 > **Before You Run It — Predict!**
-> After you `POST` a task to `/tasks` below, imagine you completely **delete** the `taskpulse-api` Pod and recreate it from your YAML (still pointing to `taskpulse-data-pvc`). Will `"Persist via PVC"` still be there when you call `GET /tasks`? *(Bonus: after you finish Mission 5, feel free to actually delete and recreate the Pod to witness it yourself!)*
+> After you `POST` a task to `/tasks` below, imagine you completely **delete** the `taskpulse-api` Pod (`kubectl -n ckad-m02 delete pod taskpulse-api`) and then recreate it with `kubectl apply -f pod.yaml` (still mounting `taskpulse-data-pvc`). Will `"Persist via PVC"` still be sitting in `/data/tasks.json` when the brand-new Pod boots up?
 
-### Mission 5: Persist a Task via `POST /tasks` and Inspect `/data/tasks.json`
+### Mission 5: Step-by-Step Guide — Persist a Task & Inspect `/data/tasks.json`
 
-Send a `POST /tasks` request with JSON body `{"title": "Persist via PVC"}` to `taskpulse-api`, then query `GET /tasks` and inspect `/data/tasks.json` inside the container:
+#### Step 1: Send a `POST /tasks` request to write to `/data/tasks.json`
 
 ```bash
 kubectl -n ckad-m02 exec taskpulse-api -- python3 -c "
@@ -281,27 +647,45 @@ req = urllib.request.Request(
 )
 print(urllib.request.urlopen(req).read().decode())
 "
+```
 
+#### Step 2: Read it back via HTTP `GET /tasks` and directly from `/data/tasks.json`
+
+```bash
 kubectl -n ckad-m02 exec taskpulse-api -- \
   python3 -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/tasks').read().decode())"
 
-kubectl -n ckad-m02 exec taskpulse-api -- cat /data/tasks.json
+kubectl -n ckad-m02 exec taskpulse-api -- cat /data/tasks.json; echo
 ```
 
-HTTP 201 and a clean JSON task saved right on disk — zero permission errors!
+**What healthy output looks like:**
+- `POST /tasks` succeeds with no permission errors and returns the created JSON task object.
+- `GET /tasks` and `cat /data/tasks.json` both show `"title": "Persist via PVC"` stored cleanly on the persistent volume!
+
+#### Optional Bonus Experiment (Witness Persistence First-Hand!)
+
+Want to prove that data truly outlives the Pod? Delete `taskpulse-api`, recreate it from `pod.yaml`, and query `/tasks` again:
+
+```bash
+kubectl -n ckad-m02 delete pod taskpulse-api
+kubectl apply -f pod.yaml
+kubectl -n ckad-m02 wait --for=condition=Ready pod/taskpulse-api --timeout=30s
+kubectl -n ckad-m02 exec taskpulse-api -- cat /data/tasks.json; echo
+```
+`"Persist via PVC"` is still right there — a brand-new container, the exact same persistent disk!
 
 ---
 
 ## Verify & Lock It In
 
-Run the automated verifier (it checks the ConfigMap, Secret, Bound PVC, live `/` and `/secret-check` responses, and performs a live `POST /tasks` + `GET /tasks` write test):
+Run the automated verifier (it checks your ConfigMap, Secret, Bound PVC, live `/` and `/secret-check` responses, and performs a live `POST /tasks` + `GET /tasks` write test):
 
 ```bash
 cd ~/ckad-lab/modules/02-config-secrets-storage
 ./verify.sh
 ```
 
-Once everything is green, compare your manifests with [solution/solution.md](solution/solution.md).
+Once every check is green, compare your manifests with [solution/solution.md](solution/solution.md).
 
 ### Teach It Back (Quick Active Recall)
 
@@ -317,7 +701,7 @@ Once everything is green, compare your manifests with [solution/solution.md](sol
 
 3. **Your non-root container (UID `1000`) crashes with `Permission denied` when writing to a freshly mounted PVC at `/data`. What single Pod-level field fixes this, and what does kubelet do under the hood?**
    <details><summary>Check your explanation</summary>
-   Add <code>fsGroup: 1000</code> under Pod-level <code>spec.securityContext</code>. Before starting the container, kubelet changes the mounted volume's group ownership to GID <code>1000</code> and sets group-write (<code>g+ws</code>) permissions so UID 1000 can write to it.
+   Add <code>fsGroup: 1000</code> under Pod-level <code>spec.securityContext</code>. Before starting the container, kubelet changes the mounted volume's group ownership to GID <code>1000</code> and sets group-write + setgid (<code>g+ws</code>) permissions so UID 1000 can write to it.
    </details>
 
 **Up next →** Right now every Pod only runs one container at a time. In **Module 03**, we team up multiple containers inside the same apartment (**Init Containers** & **Native Sidecars**) and introduce **DaemonSets**, **Jobs**, and **CronJobs**.

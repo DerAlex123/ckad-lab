@@ -31,17 +31,17 @@ Think of the five official domains as a rough map of where to spend your energy:
 
 ## Four Habits That Make Material Stick
 
-### 1. Keep Sessions Short and Interleaved
-Aim for **45–75 minutes per sitting**. Read *one* part of a module (a few paragraphs), immediately do its hands-on exercise in your terminal, and watch what the cluster does. Don't read three modules in a row before opening your terminal—passive reading creates the *illusion* of learning.
+### 1. Read the Theory & Worked Example First — Don't Rush to the Terminal
+Each part of a module gives you the full background story, a Vocabulary Box, and an annotated worked example showing *why* each line exists. Take 5–10 unhurried minutes to read it until the mental picture clicks, *then* walk through the guided steps in your terminal.
 
-### 2. Struggle for 5 Minutes Before Opening a Hint
-When you hit a wall, resist the urge to peek at `solution/` immediately. Run `kubectl explain <resource>.<field>` or `kubectl describe pod <name>` and try to reason it out for a few minutes. Even if you still end up opening a hint afterward, that tiny bit of productive struggle signals to your brain: *"Hey, remember this next time!"*
+### 2. Type Along Instead of Blindly Copying
+Modules `00`–`09` deliberately give you clear step-by-step guidance so you're never stuck wondering where to start. To make sure your brain actually absorbs it, **type the commands and YAML edits yourself** (or use `kubectl ... --dry-run=client -o yaml` to generate skeletons) and read the *"What's Happening Right Now"* notes after every command.
 
 ### 3. Do the "24-Hour Cold Replay"
-At the start of your next study session, spend 5 minutes doing one small task from *yesterday's* module without looking at any notes—for example, *"Can I spin up a Pod with a mounted ConfigMap from scratch?"* That tiny retrieval check multiplies long-term retention far more than rereading notes ever will.
+At the start of your next study session, spend 5 minutes repeating one small step from *yesterday's* module with fewer glances at the guide. That tiny retrieval check builds exam confidence far faster than forcing yourself to struggle blind on day one.
 
-### 4. Explain It Out Loud in One Sentence
-At the end of every module, look at the **Lock It In** recall questions. If you can explain *why* something works in plain English (as if explaining it to a coworker over coffee), you actually own it.
+### 4. Save True Exam Pressure for Module 10
+Treat Modules `00`–`09` as your safe, well-guided workshop. Once you've walked through all ten modules and understand every piece of **TaskPulse**, **Module 10 (`10-mock-exam`)** takes off the training wheels for a true 2-hour, unguided CKAD simulation.
 
 ---
 

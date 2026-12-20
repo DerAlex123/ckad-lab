@@ -18,7 +18,7 @@ cd ~/ckad-lab/modules/04-deployments-and-strategies
 kubectl -n ckad-m04 get deploy,rs,pods,svc --show-labels
 ```
 
-You should see `taskpulse-blue` (2 Pods) and `taskpulse-bg-svc` waiting quietly in the background. Let's leave them alone until Part 2 and start with rolling updates.
+You should see `taskpulse-blue` (2 Pods) and `taskpulse-bg-svc` waiting quietly in the background. Leave them alone until Part 2 — first, let's master how Deployments perform zero-downtime rolling updates under the hood.
 
 ---
 
@@ -39,18 +39,23 @@ You should see `taskpulse-blue` (2 Pods) and `taskpulse-bg-svc` waiting quietly 
 >
 > *Need a refresher on earlier terms? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
-Think of a **Deployment** as a **shift manager** swapping the morning crew (`ReplicaSet v1`) for the afternoon crew (`ReplicaSet v2`) without ever locking the front doors.
+### How Deployments & ReplicaSets Actually Work Under the Hood
 
-A bare `Pod` dies forever when its node fails. A `ReplicaSet` keeps *N* identical Pods alive, but it doesn't know how to upgrade them safely. A `Deployment` sits one level above and orchestrates smooth handoffs *between* ReplicaSets:
+If you come from Linux, think of running a bare `Pod` like starting a process manually in a terminal without `systemd`: if the machine reboots or the process dies, nothing brings it back — and upgrading it means killing the old process and starting a new one, causing a visible gap in service.
+
+Kubernetes solves this with a **two-layer management hierarchy**:
+
+1. **Layer 1 — `ReplicaSet` (the headcount watcher):** A `ReplicaSet` runs a simple reconciliation loop: *"Count all Pods matching my label selector. Too few? Create more from my Pod template. Too many? Delete the extras."* It keeps *N* copies alive if a node dies, **but it doesn't know how to upgrade an app from v1 to v2**.
+2. **Layer 2 — `Deployment` (the shift manager):** A `Deployment` manages **ReplicaSets**, not Pods directly. Think of it as a **shift manager** swapping the morning crew (`ReplicaSet v1`) for the afternoon crew (`ReplicaSet v2`) without ever locking the front doors.
 
 ```mermaid
 flowchart TD
     D["Deployment: taskpulse-api<br/>(desired: 3 replicas, v2.0)"]
-    RS1["ReplicaSet: ...-6f8b9c<br/>(v1.0 — scaled to 0, kept for rollback)"]
-    RS2["ReplicaSet: ...-7c4d2a<br/>(v2.0 — scaled to 3, serving traffic)"]
-    P1["Pod (v2.0)"]
-    P2["Pod (v2.0)"]
-    P3["Pod (v2.0)"]
+    RS1["ReplicaSet: taskpulse-api-6f8b9c<br/>(v1.0 — scaled to 0, kept for rollback)"]
+    RS2["ReplicaSet: taskpulse-api-7c4d2a<br/>(v2.0 — scaled to 3, serving traffic)"]
+    P1["Pod (v2.0)<br/>pod-template-hash=7c4d2a"]
+    P2["Pod (v2.0)<br/>pod-template-hash=7c4d2a"]
+    P3["Pod (v2.0)<br/>pod-template-hash=7c4d2a"]
 
     D -->|manages| RS1
     D -->|manages| RS2
@@ -59,39 +64,69 @@ flowchart TD
     RS2 -->|owns| P3
 ```
 
-Every time you edit anything inside `.spec.template` (an image, env var, or label), the Deployment controller hashes the template and spins up a **brand-new `ReplicaSet`**. Old ReplicaSets aren't thrown away — they stay parked at `0` replicas (up to `spec.revisionHistoryLimit`, default `10`) so `kubectl rollout undo` can scale an older crew right back up in seconds. *(Scaling `.spec.replicas` alone does **not** create a new ReplicaSet or bump the revision.)*
+#### Why `.spec.template` Changes Create a New ReplicaSet (and Scaling Does Not)
 
-### Controlling the Swap: `maxSurge` & `maxUnavailable`
+Inside every Deployment manifest there is a nested section called **`.spec.template`** — that's the blueprint for your Pods (container image, ports, environment variables, probes, labels).
 
-By default, a Deployment uses **`strategy.type: RollingUpdate`** (the alternative, **`Recreate`**, kills *all* old Pods first before starting any new ones — useful only when two versions literally cannot coexist, like an exclusive `ReadWriteOnce` disk lock).
+Here is what the Deployment controller does whenever you edit a Deployment:
 
-Two knobs decide how aggressively `RollingUpdate` swaps Pods (accepting integers like `1` or percentages like the default `25%`):
-- **`maxSurge`**: How many *extra* Pods above `replicas` can exist temporarily during a rollout.
-- **`maxUnavailable`**: How many Pods are allowed to be offline during the swap.
+- **If you change ANYTHING inside `.spec.template`** (e.g., `image: taskpulse-api:1.0` → `2.0`, adding an env var, tweaking a label):
+  1. The Deployment controller computes a deterministic hash of the entire `.spec.template` (for example, `7c4d2a`).
+  2. It stamps that hash onto a brand-new `ReplicaSet` named `taskpulse-api-7c4d2a` with the label `pod-template-hash: 7c4d2a` and increments the rollout revision (`1` → `2`).
+  3. It gradually scales the **new** ReplicaSet **up** while scaling the **old** ReplicaSet **down**.
+- **If you only change `.spec.replicas`** (e.g., `kubectl scale deploy/taskpulse-api --replicas=5`):
+  - `.spec.template` did not change, so its hash is identical! Kubernetes simply tells the **existing active ReplicaSet** to run 5 Pods instead of 3. **No new ReplicaSet and no new revision are created.**
 
-Watch what happens with `replicas: 3`, `maxSurge: 1`, and `maxUnavailable: 0`:
+#### Why Old ReplicaSets Stay Parked at `0` Replicas
+
+Notice in the diagram above that `RS1` (`v1.0`) was **not deleted** when `v2.0` finished — it stays parked at `0` replicas! Why?
+
+Because each parked ReplicaSet holds the **exact historical `.spec.template`** of an older revision (by default, Kubernetes retains the last `spec.revisionHistoryLimit: 10` old ReplicaSets). When you run `kubectl rollout undo`, Kubernetes doesn't have to guess what `v1.0` looked like — it simply copies the `.spec.template` from the previous ReplicaSet, promotes that older ReplicaSet to the **newest revision number**, and smoothly scales it right back up while scaling the broken ReplicaSet down to `0`!
+
+### Exact Step-by-Step Math of `maxSurge` & `maxUnavailable`
+
+By default, a Deployment uses **`strategy.type: RollingUpdate`** (the alternative, **`Recreate`**, deletes *all* old Pods first and only starts new Pods once every old Pod is gone — causing brief downtime, used only when two versions cannot run simultaneously, such as sharing an exclusive `ReadWriteOnce` disk lock).
+
+Two knobs under `spec.strategy.rollingUpdate` control the exact pace and safety of a `RollingUpdate` (both accept either a whole integer like `1` or a percentage like Kubernetes' default `25%`):
+
+- **`maxSurge`**: Maximum number of **extra** Pods allowed *above* `spec.replicas` during the rollout. *(Percentages round **up** — e.g., `25%` of `3` = `0.75` → rounds up to `1`.)*
+- **`maxUnavailable`**: Maximum number of Pods allowed to be **not Ready** (missing or still booting) during the rollout. *(Percentages round **down** — e.g., `25%` of `3` = `0.75` → rounds down to `0`.)*
+
+Those two numbers define two ironclad guardrails that the Deployment controller never violates:
 
 ```text
-Max total Pods allowed  = 3 + 1 = 4
-Min Ready Pods required = 3 - 0 = 3
-
-Step 0: [v1] [v1] [v1]                 (3 v1)
-Step 1: [v1] [v1] [v1] [v2-booting]    (surge +1 -> wait until v2 is Ready!)
-Step 2: [v1] [v1]      [v2] [v2-boot]  (only now kill 1 v1, surge next v2)
-Step 3: [v1]           [v2] [v2] [v2-b]
-Step 4:                [v2] [v2] [v2]  (done — zero capacity dip!)
+Max total Pods allowed  = replicas + maxSurge
+Min Ready Pods required = replicas - maxUnavailable
 ```
+
+Let's trace **`replicas: 3`, `maxSurge: 1`, `maxUnavailable: 0`** step by step:
+
+```text
+Guardrails:
+  Max total Pods allowed  = 3 + 1 = 4   (never more than 4 Pods existing at once)
+  Min Ready Pods required = 3 - 0 = 3   (NEVER drop below 3 healthy Ready Pods!)
+
+Step 0: [v1] [v1] [v1]                     -> 3 Ready (v1), 3 total
+Step 1: [v1] [v1] [v1] [v2-booting]        -> Surge +1 (4 total). Controller WAITS until v2 is Ready!
+Step 2: [v1] [v1]      [v2] [v2-booting]   -> Now 4 are Ready -> safe to kill 1 v1 & start next v2
+Step 3: [v1]           [v2] [v2] [v2-boot] -> 1 more v2 Ready -> kill 2nd v1 & start 3rd v2
+Step 4:                [v2] [v2] [v2]      -> 3rd v2 Ready -> kill last v1. Done! Zero capacity dip!
+```
+
+Compare that with **`replicas: 4`, `maxSurge: 25%` (= 1), `maxUnavailable: 25%` (= 1)**:
+- Max total = `4 + 1 = 5`, Min Ready = `4 - 1 = 3`.
+- Kubernetes can immediately kill `1` old Pod (dropping to `3` Ready) *and* start `2` new Pods at the same time (`3 old + 2 new = 5 total`) — faster rollout, at the cost of temporarily running at 75% capacity.
 
 > **Exam Trap — Incompatible Strategy Fields:**
 > ```yaml
 > # ❌ Broken: Kubernetes rejects rollingUpdate settings under Recreate
-> #    (and also rejects maxSurge: 0 + maxUnavailable: 0!)
+> #    (and also rejects maxSurge: 0 + maxUnavailable: 0, because 0 Pods could ever change!)
 > strategy:
 >   type: Recreate
 >   rollingUpdate:
 >     maxSurge: 1
 >
-> # ✅ Fixed: Recreate stands alone; RollingUpdate owns surge/unavailable
+> # ✅ Fixed: Recreate stands alone; RollingUpdate owns maxSurge & maxUnavailable
 > strategy:
 >   type: RollingUpdate
 >   rollingUpdate:
@@ -102,60 +137,179 @@ Step 4:                [v2] [v2] [v2]  (done — zero capacity dip!)
 > **Before You Run It — Predict!**
 > With `replicas: 3`, `maxSurge: 1`, and `maxUnavailable: 0`, suppose you accidentally roll out a nonexistent image tag `taskpulse-api:9.9`.
 > **Will TaskPulse users see downtime? How many healthy `2.0` Pods remain running?**
-> Lock in your answer — you're about to test it live in Mission 1.
+> Lock in your answer — you're about to prove it live in Mission 1!
+
+---
+
+### Worked Example (Read This First!): Annotated Zero-Downtime Deployment
+
+Before touching TaskPulse, study this complete, line-by-line annotated Deployment for a small parallel demo app called **`demo-web`**. Every line you'll need for Mission 1 follows this exact shape and indentation:
+
+```yaml
+apiVersion: apps/v1                          # <-- Deployments always live in the apps/v1 API group
+kind: Deployment                             # <-- Tells Kubernetes to manage ReplicaSets for us
+metadata:
+  name: demo-web                             # <-- Name of the Deployment object
+  namespace: default                         # <-- Which namespace to create it in
+  annotations:                               # <-- Optional human-readable metadata
+    kubernetes.io/change-cause: "v1.0 init"  # <-- Shows up in `kubectl rollout history`!
+spec:
+  replicas: 3                                # <-- Desired number of identical Pods
+  strategy:                                  # <-- How to swap old Pods for new Pods on update
+    type: RollingUpdate                      # <-- Gradual swap (alternative: Recreate)
+    rollingUpdate:                           # <-- Only allowed when type is RollingUpdate
+      maxSurge: 1                            # <-- Allow 1 extra Pod during rollout (max 4 total)
+      maxUnavailable: 0                      # <-- Never drop below 3 Ready Pods (zero dip!)
+  selector:                                  # <-- Tells Deployment which Pods belong to it
+    matchLabels:                             # <-- IMMUTABLE after creation! Must match template labels
+      app: demo-web                          # <-- Key-value label filter
+  template:                                  # <-- Pod blueprint (editing ANY line here creates a new RS!)
+    metadata:
+      labels:
+        app: demo-web                        # <-- Must contain every key-value in selector.matchLabels
+    spec:
+      containers:
+        - name: web                          # <-- Container name (used in `kubectl set image ... web=...`)
+          image: nginx:1.25                  # <-- Container image & tag
+          imagePullPolicy: IfNotPresent      # <-- Use local image if already cached on the node
+          ports:
+            - containerPort: 80              # <-- Port the app listens on inside the container
+```
+
+And here is the exact CLI lifecycle for rolling forward, inspecting history, and rolling back:
+
+```bash
+# 1. Create the Deployment and watch it reach 3/3 Ready
+kubectl apply -f demo-web.yaml
+kubectl rollout status deploy/demo-web
+
+# 2. Roll forward container 'web' to a new image (creates Revision 2 & a new ReplicaSet!)
+kubectl set image deploy/demo-web web=nginx:1.26
+kubectl annotate deploy/demo-web kubernetes.io/change-cause="Upgrade to nginx 1.26" --overwrite
+kubectl rollout status deploy/demo-web
+
+# 3. Inspect past revisions
+kubectl rollout history deploy/demo-web
+
+# 4. Undo to the previous revision (or add --to-revision=1 for a specific one)
+kubectl rollout undo deploy/demo-web
+kubectl rollout status deploy/demo-web
+```
+
+---
 
 ### Mission 1: Zero-Downtime Rolling Update & Rollback Drill
 
-Build this in namespace **`ckad-m04`** without copy-pasting a finished solution (use `--dry-run=client -o yaml`, `kubectl explain`, or inspect `starter/taskpulse-api-todo.yaml` as a checklist):
+Let's apply that exact pattern to **`taskpulse-api`** in namespace **`ckad-m04`**. Here is what `verify.sh` will check at the end of Mission 1:
+- Deployment **`taskpulse-api`** exists in **`ckad-m04`** with **`3`** Ready replicas
+- Container named **`api`** running **`taskpulse-api:2.0`** (`imagePullPolicy: IfNotPresent`, port `8080`)
+- Strategy **`RollingUpdate`** with **`maxSurge: 1`** and **`maxUnavailable: 0`**
+- Rollout revision is **`>= 2`** (proving you deployed `1.0` first and rolled forward!)
 
-1. Create Deployment **`taskpulse-api`**:
-   - **`3`** replicas
-   - Container name: **`api`** *(exact name matters for `set image` and verification!)*
-   - Image: **`taskpulse-api:1.0`** with `imagePullPolicy: IfNotPresent`
-   - Container port: **`8080`**
-   - Strategy: **`RollingUpdate`** with **`maxSurge: 1`** and **`maxUnavailable: 0`**
-2. Wait until all 3 `1.0` Pods are Ready.
-3. Roll forward container `api` from `taskpulse-api:1.0` to **`taskpulse-api:2.0`** and watch the rollout finish (this bumps the revision to `>= 2`).
-4. **Intentional Break & Rollback Drill:**
-   - Push the broken tag **`taskpulse-api:9.9`** onto container `api`.
-   - Pause and check `get rs,pods -l app=taskpulse-api` to verify your prediction!
-   - Run **`kubectl rollout undo`** to roll cleanly back to **`taskpulse-api:2.0`**, and confirm all 3 replicas are Ready on `2.0`.
+Follow these steps in order:
 
-<details>
-<summary>Stuck? Open a nudge — Generating the manifest & checking strategy fields</summary>
+#### Step 1 — Copy and Complete the Starter Manifest (`1.0`)
 
-Start from an imperative skeleton instead of typing YAML from scratch:
+Start from the provided skeleton file `starter/taskpulse-api-todo.yaml` so you don't start from a blank editor:
+
 ```bash
-kubectl -n ckad-m04 create deployment taskpulse-api \
-  --image=taskpulse-api:1.0 --replicas=3 --port=8080 \
-  --dry-run=client -o yaml > taskpulse-api.yaml
+cp starter/taskpulse-api-todo.yaml taskpulse-api.yaml
+cat taskpulse-api.yaml
 ```
-Check the exact strategy field names:
-```bash
-kubectl explain deployment.spec.strategy.rollingUpdate
+
+Open `taskpulse-api.yaml` in your editor (`nano taskpulse-api.yaml` or `vim taskpulse-api.yaml`) and make these two edits (you can also add the `kubernetes.io/change-cause` annotation under `metadata:` so your rollout history looks crisp):
+1. Change `replicas: 0` → **`replicas: 3`**
+2. Under `strategy:`, add `type: RollingUpdate` and `rollingUpdate:` with `maxSurge: 1` and `maxUnavailable: 0`.
+
+When finished, your `taskpulse-api.yaml` should look like this:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-api
+  namespace: ckad-m04
+  annotations:
+    kubernetes.io/change-cause: "Initial release taskpulse-api:1.0"
+spec:
+  replicas: 3                    # <-- Updated from 0 to 3
+  strategy:
+    type: RollingUpdate          # <-- Gradual zero-downtime replacement
+    rollingUpdate:
+      maxSurge: 1                # <-- Up to 4 Pods temporarily during rollout
+      maxUnavailable: 0          # <-- Always keep at least 3 healthy Pods
+  selector:
+    matchLabels:
+      app: taskpulse-api
+  template:
+    metadata:
+      labels:
+        app: taskpulse-api
+    spec:
+      containers:
+        - name: api              # <-- Exact container name!
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
 ```
-In `taskpulse-api.yaml`: rename the container to `api`, add `imagePullPolicy: IfNotPresent`, and add `strategy.type: RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`. Then `kubectl apply -f taskpulse-api.yaml`.
-</details>
 
-<details>
-<summary>Stuck? Open a nudge — Rolling forward, breaking, and undoing</summary>
+Apply it and wait until all 3 `1.0` Pods are Ready:
 
 ```bash
+kubectl apply -f taskpulse-api.yaml
 kubectl -n ckad-m04 rollout status deploy/taskpulse-api
+```
+
+**Healthy checkpoint:** You should see `deployment "taskpulse-api" successfully rolled out` and `3/3` Ready Pods in `kubectl -n ckad-m04 get deploy,rs,pods -l app=taskpulse-api`.
+
+#### Step 2 — Roll Forward to `taskpulse-api:2.0`
+
+Now trigger a real rolling update by changing the image of container **`api`** from `1.0` to `2.0`:
+
+```bash
 kubectl -n ckad-m04 set image deploy/taskpulse-api api=taskpulse-api:2.0
+kubectl -n ckad-m04 annotate deploy/taskpulse-api kubernetes.io/change-cause="Upgrade to taskpulse-api:2.0" --overwrite
 kubectl -n ckad-m04 rollout status deploy/taskpulse-api
+```
+
+Check your ReplicaSets and revision history:
+
+```bash
+kubectl -n ckad-m04 get rs -l app=taskpulse-api
 kubectl -n ckad-m04 rollout history deploy/taskpulse-api
+```
 
-# Intentional break — watch what maxUnavailable: 0 does!
+**Healthy checkpoint:** You should see **two** ReplicaSets — the old `1.0` ReplicaSet parked at `DESIRED: 0` and the new `2.0` ReplicaSet at `DESIRED: 3, READY: 3` — and revisions `1` and `2` in `rollout history`.
+
+#### Step 3 — Intentional Break (`9.9`) & Instant Rollback Drill
+
+Now test your prediction! Push the nonexistent image tag `taskpulse-api:9.9`:
+
+```bash
 kubectl -n ckad-m04 set image deploy/taskpulse-api api=taskpulse-api:9.9
+sleep 5
 kubectl -n ckad-m04 get rs,pods -l app=taskpulse-api
+```
 
-# Roll back cleanly to 2.0:
+Look closely at the output! Notice there are **4 Pods total**: **3 healthy `2.0` Pods still `1/1 Running`** and **1 new `9.9` surge Pod stuck in `ErrImagePull`/`ImagePullBackOff`**. Because `maxUnavailable: 0` forbids losing any healthy Pod, the bad release automatically froze before hurting users!
+
+Now hit your instant undo button to roll cleanly back to `2.0`:
+
+```bash
 kubectl -n ckad-m04 rollout undo deploy/taskpulse-api
 kubectl -n ckad-m04 rollout status deploy/taskpulse-api
 ```
-*(Tip: `CHANGE-CAUSE` shows `<none>` by default since `--record` was removed; on the exam, annotate with `kubernetes.io/change-cause="..."` if asked to record a reason.)*
-</details>
+
+#### Your Turn (Small Tweak)
+
+Inspect the exact Pod template stored inside Revision 2 (before the bad push) using `--revision=2`:
+
+```bash
+kubectl -n ckad-m04 rollout history deploy/taskpulse-api --revision=2
+```
+
+Notice how Kubernetes preserved the container name, image, and port of that historical revision inside its ReplicaSet!
 
 #### Watch What's Happening Under the Hood
 
@@ -167,7 +321,7 @@ kubectl -n ckad-m04 describe deploy taskpulse-api | grep -E "StrategyType|Rollin
 
 > **Wait — why does that happen?**
 > 1. **Zero downtime during the `9.9` break:** Because `maxUnavailable: 0` forbids dropping below 3 healthy Pods, Kubernetes created 1 surge Pod for `9.9`, watched it stall in `ErrImagePull`/`ImagePullBackOff` *(the status Kubernetes shows when an image tag can't be pulled — explored deeply in Module 05)*, and refused to kill *any* of your 3 working `2.0` Pods!
-> 2. **Why did `rollout undo` bump the revision number *up* instead of down?** Kubernetes never rewrites history. Rolling back copies the older ReplicaSet's Pod template and promotes that ReplicaSet to the *newest* revision number (e.g., revision 4), while scaling the broken `9.9` ReplicaSet down to `0`.
+> 2. **Why did `rollout undo` bump the revision number *up* (to revision 4) instead of down?** Kubernetes never rewrites history. Rolling back promotes the older `2.0` ReplicaSet to the *newest* revision number (`4`), while scaling the broken `9.9` ReplicaSet (revision `3`) down to `0`.
 
 ---
 
@@ -180,14 +334,29 @@ kubectl -n ckad-m04 describe deploy taskpulse-api | grep -E "StrategyType|Rollin
 > - **Cutover** — The exact moment live traffic switches from the old version (`blue`) to the new version (`green`).
 > - **Strategic Merge Patch (`kubectl patch`)** — A one-line command that surgically updates just a few specified fields on a live Kubernetes object without replacing the entire manifest.
 > - **`EndpointSlice` & `kube-proxy`** *(preview of Module 07)* — An `EndpointSlice` is the live list of Ready Pod IP addresses behind a `Service`; `kube-proxy` is the networking agent on every node that turns that list into real traffic-routing rules.
+>
+> *Need a refresher on earlier terms? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
-Rolling updates mix `v1.0` and `v2.0` traffic briefly while Pods swap over. What if you want an **instant, all-at-once cutover** — and an equally instant rollback?
+### Why Blue/Green Isn't a Built-In Kubernetes `Kind`
 
-Picture running **two identical restaurant kitchens** side by side:
-- **`blue`** (`v1.0`) is serving every customer right now.
-- **`green`** (`v2.0`) boots up quietly next door so you can smoke-test it with zero live traffic.
+If you search `kubectl api-resources`, you won't find `kind: BlueGreenDeployment`. Why not?
 
-Customers enter through one front door (`Service: taskpulse-bg-svc`). When `green` is proven healthy, you don't remodel `blue` — you just **flip the doorway sign** (`spec.selector`) from `slot: blue` to `slot: green`. If anything smells wrong a minute later, flip the sign back to `blue`. *(The trade-off: you temporarily pay for 2× the Pods while both kitchens stay warm.)*
+Because Kubernetes is built from small, composable building blocks that fit together like LEGO bricks:
+- A **`Deployment`** owns Pods of *one* version (and keeps them healthy).
+- A **`Service`** provides one stable DNS name and IP address (`taskpulse-bg-svc`), and decides which Pods receive traffic purely by matching a **label selector** (`spec.selector`).
+
+That loose coupling makes Blue/Green effortless! Picture running **two identical restaurant kitchens** side by side:
+- **`blue`** (`v1.0`) is serving every customer right now (`app=taskpulse-bg, slot=blue`).
+- **`green`** (`v2.0`) boots up quietly next door (`app=taskpulse-bg, slot=green`) so you can verify it's healthy with **zero** live user traffic.
+
+Customers enter through one front door (`Service: taskpulse-bg-svc`). When `green` is proven healthy, you don't touch `blue` at all — you just **flip the doorway sign** (`spec.selector.slot`) from `blue` to `green`.
+
+Inside Kubernetes, here is what happens within milliseconds of that single edit:
+1. You update `taskpulse-bg-svc`'s `spec.selector` to `app: taskpulse-bg, slot: green`.
+2. The **EndpointSlice controller** immediately notices the selector change, removes the `blue` Pod IPs from the Service's `EndpointSlice`, and inserts the `green` Pod IPs.
+3. **`kube-proxy`** on every node watches that `EndpointSlice` change and rewrites local routing rules so 100% of new connections go straight to `green`.
+
+If anything smells wrong a minute later, you flip the sign right back to `slot: blue` in one second because `blue` is still warm! *(The trade-off: you temporarily pay for 2× the compute capacity while both kitchens run, and any shared database schema must stay compatible with both versions during cutover.)*
 
 ```text
                   ┌──────────────────────────┐
@@ -219,35 +388,131 @@ Customers enter through one front door (`Service: taskpulse-bg-svc`). When `gree
 >   slot: green
 > ```
 
+---
+
+### Worked Example (Read This First!): Annotated Blue/Green Manifest & Patch
+
+Suppose a parallel demo app **`demo-blue`** is already running behind **`demo-svc`** (which selects `app: demo-bg, slot: blue`). Here is how you create the Green Deployment and perform the atomic cutover:
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-green               # <-- Separate Deployment (does NOT replace demo-blue!)
+  namespace: default
+  labels:
+    app: demo-bg                 # <-- Shared app label
+    slot: green                  # <-- Identifies this parallel environment as "green"
+spec:
+  replicas: 2                    # <-- Match production capacity before switching traffic
+  selector:
+    matchLabels:
+      app: demo-bg               # <-- Owns ONLY green Pods (never touches blue Pods!)
+      slot: green
+  template:
+    metadata:
+      labels:
+        app: demo-bg             # <-- Must match selector.matchLabels AND Service selector
+        slot: green
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.26      # <-- New v2 image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+```
+
+Then, **only after** `demo-green` is `2/2 Ready`, flip the Service selector with `kubectl patch`:
+
+```bash
+# Wait until green is 100% Ready BEFORE cutting over
+kubectl rollout status deploy/demo-green
+
+# Surgically update spec.selector on demo-svc (JSON format: outer keys -> inner keys)
+kubectl patch svc demo-svc \
+  -p '{"spec":{"selector":{"app":"demo-bg","slot":"green"}}}'
+```
+
+---
+
 ### Mission 2: Cut Over `taskpulse-bg-svc` from Blue to Green
 
-Remember, `setup.sh` already deployed **`taskpulse-blue`** (`taskpulse-api:1.0`, 2 replicas, labels `app=taskpulse-bg,slot=blue`) and **`taskpulse-bg-svc`** pointing at Blue. You can inspect `starter/blue-baseline.yaml` to see how Blue is built.
+Remember, `setup.sh` already deployed **`taskpulse-blue`** (`taskpulse-api:1.0`, 2 replicas, labels `app=taskpulse-bg, slot=blue`) and **`taskpulse-bg-svc`** pointing at Blue. Here is what `verify.sh` checks for Mission 2:
+- Deployment **`taskpulse-green`** in `ckad-m04` with **`2`** Ready replicas running **`taskpulse-api:2.0`** and Pod template labels **`app: taskpulse-bg`** and **`slot: green`**
+- Service **`taskpulse-bg-svc`** selector set to **`app: taskpulse-bg`** AND **`slot: green`**, with **`2`** Ready endpoints
 
-In namespace **`ckad-m04`**:
-1. Create Deployment **`taskpulse-green`**:
-   - **`2`** replicas
-   - Image: **`taskpulse-api:2.0`** (`imagePullPolicy: IfNotPresent`), container port **`8080`**
-   - Pod template labels (and matching Deployment `spec.selector.matchLabels`): **`app: taskpulse-bg`** and **`slot: green`**
-2. Wait until both `taskpulse-green` Pods are `Ready` (`kubectl -n ckad-m04 rollout status deploy/taskpulse-green`).
-3. Update Service **`taskpulse-bg-svc`** so its selector routes to **`app: taskpulse-bg`** and **`slot: green`**. Leave `taskpulse-blue` running so instant rollback stays available.
+Follow these steps in order:
 
-<details>
-<summary>Stuck? Open a nudge — Building Green & flipping the Service selector</summary>
+#### Step 1 — Inspect the Existing Blue Baseline
 
-Inspect the live Blue Deployment to mirror its structure:
+Read `starter/blue-baseline.yaml` so you can see the exact structure of `taskpulse-blue` and `taskpulse-bg-svc`:
+
 ```bash
-kubectl -n ckad-m04 get deploy taskpulse-blue -o yaml
+cat starter/blue-baseline.yaml
 ```
-Once `taskpulse-green` is `2/2 Ready`, flip the Service selector with `kubectl edit svc` or a one-line patch:
+
+Notice how `taskpulse-blue` uses `app: taskpulse-bg` and `slot: blue`, and `taskpulse-bg-svc` selects both labels.
+
+#### Step 2 — Create `taskpulse-green.yaml`
+
+Create a new file called `taskpulse-green.yaml` modeled directly on `taskpulse-blue`, switching `blue` → `green` and `1.0` → `2.0`:
+
+```bash
+cat <<'EOF' > taskpulse-green.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-green
+  namespace: ckad-m04
+  labels:
+    app: taskpulse-bg
+    slot: green
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: taskpulse-bg
+      slot: green
+  template:
+    metadata:
+      labels:
+        app: taskpulse-bg
+        slot: green
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+EOF
+```
+
+#### Step 3 — Deploy Green and Wait Until It Is 100% Ready
+
+Apply `taskpulse-green.yaml` and wait for both Pods to pass startup **before** touching the Service:
+
+```bash
+kubectl apply -f taskpulse-green.yaml
+kubectl -n ckad-m04 rollout status deploy/taskpulse-green
+kubectl -n ckad-m04 get pods -l app=taskpulse-bg --show-labels
+```
+
+**Healthy checkpoint:** You should see **4** Running Pods total — 2 with `slot=blue` and 2 with `slot=green`. Right now, live traffic through `taskpulse-bg-svc` still goes 100% to `blue` (`v1.0`).
+
+#### Step 4 — Flip the Service Selector to Green (Cutover!)
+
+Run a one-line strategic merge patch to point `taskpulse-bg-svc` at `slot: green` while keeping `app: taskpulse-bg` (and leaving `taskpulse-blue` running for instant rollback):
+
 ```bash
 kubectl -n ckad-m04 patch svc taskpulse-bg-svc \
   -p '{"spec":{"selector":{"app":"taskpulse-bg","slot":"green"}}}'
 ```
-</details>
 
 #### Watch What's Happening Under the Hood
 
-Check the Service selector, watch the EndpointSlice IPs match `taskpulse-green`, and send a real HTTP request through the Service:
+Check the Service selector, confirm the `EndpointSlice` now holds the 2 `taskpulse-green` Pod IPs, and send a real HTTP request through `taskpulse-bg-svc`:
 
 ```bash
 kubectl -n ckad-m04 get svc taskpulse-bg-svc -o wide
@@ -257,7 +522,11 @@ kubectl -n ckad-m04 run tmp-bg --rm -i --restart=Never --image=taskpulse-api:1.0
   python3 -c "import urllib.request; print(urllib.request.urlopen('http://taskpulse-bg-svc/').read().decode())"
 ```
 
-You should immediately see `"version": "2.0"`. Behind the scenes, the **EndpointSlice controller** noticed the new selector, swapped the backing Pod IPs, and `kube-proxy` updated routing rules across the cluster within milliseconds.
+**Healthy checkpoint:** The JSON response immediately prints `"version": "2.0"`.
+
+#### Your Turn (Small Tweak)
+
+Experience how fast a Blue/Green emergency rollback is! Patch `taskpulse-bg-svc` back to `"slot":"blue"`, re-run the quick `tmp-bg` HTTP check to see `"version": "1.0"` return instantly, and then **patch it back to `"slot":"green"`** so `verify.sh` passes!
 
 ---
 
@@ -269,10 +538,19 @@ You should immediately see `"version": "2.0"`. Behind the scenes, the **Endpoint
 > - **Replica Ratio** — Using the number of Pods in each Deployment (such as 4 stable Pods vs. 1 canary Pod) to control the traffic split when a shared `Service` spreads requests evenly across all matching Pods.
 > - **`Endpoint` / `EndpointSlice`** — The live phonebook of Ready Pod IP addresses that a `Service` sends traffic to (`EndpointSlice` is the modern, scalable replacement for the older `Endpoints` object — covered in detail in Module 07).
 > - **Immutable `matchLabels`** — The label filter (`spec.selector.matchLabels`) a Deployment uses to claim its Pods; once created, this field is **locked forever** and cannot be edited without recreating the Deployment.
+>
+> *Need a refresher on earlier terms? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
-Blue/Green sends 100% of users to `v2.0` in a single blink. What if you only want to expose **20%** of traffic to `v2.0` first to see how it behaves in the wild?
+### Why Canary Works Using Pure Labels & Replica Math
 
-Think of a **Canary** release like placing **1 new chef (`v2.0`) onto a 5-chef kitchen line alongside 4 veterans (`v1.0`)**. A Kubernetes `Service` distributes incoming requests evenly across every Ready Pod matching its selector. Give both Deployments a **shared label** (`app: taskpulse-canary`), let the Service select *only* that shared label, and your replica ratio becomes your traffic split: **4 stable + 1 canary = ~80% / ~20%**.
+Blue/Green sends 100% of users to `v2.0` in a single blink. What if you want to be more cautious and expose only **20%** of live traffic to `v2.0` first to monitor error rates and latency in the real world?
+
+Just like Blue/Green, native Kubernetes doesn't have a built-in `kind: Canary`. Instead, it exploits two simple facts about Services and Deployments:
+
+1. **A `Service` load-balances evenly across EVERY Ready Pod matching its selector.** If a Service's `EndpointSlice` contains 5 Pod IPs — 4 running `v1.0` and 1 running `v2.0` — then each incoming request has a `4/5` (**80%**) chance of hitting `v1.0` and a `1/5` (**20%**) chance of hitting `v2.0`.
+2. **Each Deployment needs its own private label so the two Deployments don't fight.** Think of it like placing **1 new chef (`v2.0`) onto a 5-chef kitchen line alongside 4 veterans (`v1.0`)**:
+   - **Shared label (`app: taskpulse-canary`):** Worn by *all 5 chefs*. The front-door `Service` selects **ONLY** this label, so it sends orders to both kitchens!
+   - **Private discriminator label (`track: stable` vs `track: canary`):** Included in each Deployment's `spec.selector.matchLabels` (which is **immutable** once created!) AND its Pod template labels, so `taskpulse-stable` manages *only* the 4 veterans and `taskpulse-canary` manages *only* the 1 newcomer.
 
 ```text
                   ┌──────────────────────────────┐
@@ -289,6 +567,8 @@ Think of a **Canary** release like placing **1 new chef (`v2.0`) onto a 5-chef k
          │ track=stable         │    │ track=canary         │
          └──────────────────────┘    └──────────────────────┘
 ```
+
+Want to shift from 80/20 to 50/50? Just scale `stable` to `3` and `canary` to `3`. Ready to finish the launch? Scale `canary` up to `5` and `stable` down to `0`! *(One real-world caveat: native Service canaries are constrained by Pod counts — a 1% canary would require 99 stable + 1 canary Pods! For fine-grained percentage splits like 99%/1%, production teams use HTTP routers like Ingress annotations, Gateway API weights, or a service mesh — previewed in Module 08.)*
 
 > **Before You Run It — Predict!**
 > Notice each Deployment has a second label (`track: stable` vs `track: canary`).
@@ -313,39 +593,178 @@ Think of a **Canary** release like placing **1 new chef (`v2.0`) onto a 5-chef k
 >       track: canary   # (or track: stable)
 > ```
 
+---
+
+### Worked Example (Read This First!): Annotated 3-Resource Canary YAML
+
+Study how all three objects (`stable` Deployment, `canary` Deployment, and shared `Service`) fit cleanly into a single multi-document YAML file separated by `---` for a parallel demo app (`demo-canary`):
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-stable
+  namespace: default
+spec:
+  replicas: 4                     # <-- 4 out of 5 total Pods = ~80% traffic
+  selector:
+    matchLabels:
+      app: demo-canary            # <-- Shared label (matched by Service)
+      track: stable               # <-- Private label (keeps this Deployment isolated!)
+  template:
+    metadata:
+      labels:
+        app: demo-canary
+        track: stable
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.25       # <-- Proven stable version
+          ports:
+            - containerPort: 80
+---                               # <-- YAML document separator (starts a 2nd Kubernetes object)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-canary
+  namespace: default
+spec:
+  replicas: 1                     # <-- 1 out of 5 total Pods = ~20% traffic
+  selector:
+    matchLabels:
+      app: demo-canary            # <-- Same shared label!
+      track: canary               # <-- Different private label!
+  template:
+    metadata:
+      labels:
+        app: demo-canary
+        track: canary
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.26       # <-- New canary version under test
+          ports:
+            - containerPort: 80
+---                               # <-- Starts the 3rd Kubernetes object (shared Service)
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-canary-svc
+  namespace: default
+spec:
+  type: ClusterIP                 # <-- Internal cluster-only virtual IP
+  selector:
+    app: demo-canary              # <-- ONLY the shared label! Do NOT include 'track' here!
+  ports:
+    - name: http
+      port: 80                    # <-- Port clients call (http://demo-canary-svc/)
+      targetPort: 80              # <-- Port inside the container
+```
+
+---
+
 ### Mission 3: Launch an 80/20 Canary Split
 
-Check `starter/canary-todo.yaml` if you want a guided outline, then create all three resources in namespace **`ckad-m04`**:
+Here is what `verify.sh` checks for Mission 3 in namespace **`ckad-m04`**:
+- Deployment **`taskpulse-stable`**: **`4`** Ready replicas, **`taskpulse-api:1.0`**, labels `app: taskpulse-canary` + `track: stable`
+- Deployment **`taskpulse-canary`**: **`1`** Ready replica, **`taskpulse-api:2.0`**, labels `app: taskpulse-canary` + `track: canary`
+- Service **`taskpulse-canary-svc`**: selector **`app: taskpulse-canary`** ONLY (no `track`!), port **`80`** → `targetPort: 8080`, **`5`** total Ready endpoints
 
-1. Deployment **`taskpulse-stable`**:
-   - **`4`** replicas
-   - Image: **`taskpulse-api:1.0`** (`imagePullPolicy: IfNotPresent`), container port **`8080`**
-   - Pod labels AND Deployment selector: **`app: taskpulse-canary`** and **`track: stable`**
-2. Deployment **`taskpulse-canary`**:
-   - **`1`** replica
-   - Image: **`taskpulse-api:2.0`** (`imagePullPolicy: IfNotPresent`), container port **`8080`**
-   - Pod labels AND Deployment selector: **`app: taskpulse-canary`** and **`track: canary`**
-3. Service **`taskpulse-canary-svc`**:
-   - Selector: **`app: taskpulse-canary`** *(ONLY `app` — do NOT include `track`!)*
-   - Port **`80`** → `targetPort: 8080`
+Follow these steps in order:
 
-<details>
-<summary>Stuck? Open a nudge — Creating the shared Service without accidentally filtering by track</summary>
+#### Step 1 — Copy and Inspect the Starter Outline
 
-Watch out: `kubectl expose deploy/taskpulse-stable` copies *both* `app` and `track` into the Service selector! Either strip `track: stable` afterward, or generate the internal cluster-only Service (`ClusterIP`) cleanly with:
 ```bash
-kubectl -n ckad-m04 create svc clusterip taskpulse-canary-svc --tcp=80:8080 --dry-run=client -o yaml
+cp starter/canary-todo.yaml canary.yaml
+cat canary.yaml
 ```
-Then set `spec.selector` to `app: taskpulse-canary` before applying.
-</details>
+
+Notice `starter/canary-todo.yaml` already gives you the skeleton of `taskpulse-stable` with `# TODO` comments and reminds you to append `taskpulse-canary` and `taskpulse-canary-svc` after `---`.
+
+#### Step 2 — Write All Three Resources into `canary.yaml`
+
+Open `canary.yaml` and fill in the `TODO` lines for `taskpulse-stable`, then append `taskpulse-canary` and `taskpulse-canary-svc`. *(Watch out: never run `kubectl expose deploy/taskpulse-stable` blindly for a Canary Service, because `expose` copies **both** `app` and `track: stable` into the Service selector — starving your Canary of traffic!)*
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-stable
+  namespace: ckad-m04
+spec:
+  replicas: 4                    # <-- 80% share (4 of 5 Pods)
+  selector:
+    matchLabels:
+      app: taskpulse-canary
+      track: stable              # <-- Isolates stable ReplicaSet from canary Pods
+  template:
+    metadata:
+      labels:
+        app: taskpulse-canary
+        track: stable
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: taskpulse-canary
+  namespace: ckad-m04
+spec:
+  replicas: 1                    # <-- 20% share (1 of 5 Pods)
+  selector:
+    matchLabels:
+      app: taskpulse-canary
+      track: canary              # <-- Isolates canary ReplicaSet from stable Pods
+  template:
+    metadata:
+      labels:
+        app: taskpulse-canary
+        track: canary
+    spec:
+      containers:
+        - name: api
+          image: taskpulse-api:2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: taskpulse-canary-svc
+  namespace: ckad-m04
+spec:
+  type: ClusterIP
+  selector:
+    app: taskpulse-canary        # <-- ONLY app! Omitting track matches BOTH Deployments
+  ports:
+    - name: http
+      port: 80                   # <-- Service port
+      targetPort: 8080           # <-- Container port
+```
+
+#### Step 3 — Apply and Confirm All 5 Ready Endpoints
+
+```bash
+kubectl apply -f canary.yaml
+kubectl -n ckad-m04 rollout status deploy/taskpulse-stable
+kubectl -n ckad-m04 rollout status deploy/taskpulse-canary
+kubectl -n ckad-m04 get endpointslices -l kubernetes.io/service-name=taskpulse-canary-svc
+```
+
+**Healthy checkpoint:** Under `ENDPOINTS`, you should see **5** IP addresses (4 from `taskpulse-stable` + 1 from `taskpulse-canary`).
 
 #### Watch What's Happening Under the Hood
 
-First confirm the Service sees all **5** Ready endpoints, then fire 20 real HTTP requests through `taskpulse-canary-svc` and tally the versions:
+Fire 20 real HTTP requests through `taskpulse-canary-svc` and tally how many hit `1.0` vs `2.0`:
 
 ```bash
-kubectl -n ckad-m04 get endpointslices -l kubernetes.io/service-name=taskpulse-canary-svc
-
 kubectl -n ckad-m04 run canary-test --rm -i --restart=Never --image=taskpulse-api:1.0 --image-pull-policy=IfNotPresent -- \
   python3 -c "
 import urllib.request, json
@@ -355,7 +774,19 @@ print('Traffic distribution over 20 requests:', dict(c))
 "
 ```
 
-You should see roughly 15–17 hits on `1.0` and 3–5 hits on `2.0`. *(One real-world caveat to remember: native Service canaries are limited by replica math — a 1% canary would require 99 stable + 1 canary Pods! For fine-grained percentage splits, teams layer HTTP routers like Ingress annotations, Gateway API weights, or a service mesh on top — previewed in Module 08.)*
+You should see roughly 15–17 hits on `1.0` and 3–5 hits on `2.0`!
+
+#### Your Turn (Small Tweak)
+
+Try shifting the Canary ratio to **50/50** (2 stable + 2 canary) with `kubectl scale`, re-run the 20-request tally above to watch the split even out, and then **scale back to `4` stable and `1` canary** before running `./verify.sh`:
+
+```bash
+kubectl -n ckad-m04 scale deploy/taskpulse-stable --replicas=2
+kubectl -n ckad-m04 scale deploy/taskpulse-canary --replicas=2
+# Re-run the 20-request canary-test above, then restore 4/1:
+kubectl -n ckad-m04 scale deploy/taskpulse-stable --replicas=4
+kubectl -n ckad-m04 scale deploy/taskpulse-canary --replicas=1
+```
 
 ---
 
@@ -376,17 +807,17 @@ Test yourself out loud before clicking to reveal — explaining it in your own w
 <details>
 <summary>1. Your teammate runs <code>kubectl scale deploy/taskpulse-api --replicas=6</code> and wonders why <code>kubectl rollout history</code> didn't add a new revision. How do you explain it?</summary>
 
-Scaling only updates `.spec.replicas` on the active ReplicaSet. Kubernetes only creates a new ReplicaSet and increments the rollout revision when you modify `.spec.template`.
+Scaling only updates `.spec.replicas` on the active ReplicaSet. Kubernetes only hashes `.spec.template`, creates a new ReplicaSet, and increments the rollout revision when you modify something inside `.spec.template`.
 </details>
 
 <details>
 <summary>2. A 4-replica Deployment uses <code>maxSurge: 1</code> and <code>maxUnavailable: 0</code>. You push an image that crashes immediately on boot. How many healthy old Pods stay serving traffic?</summary>
 
-**All 4.** Because `maxUnavailable: 0` forbids dropping below 4 Ready Pods, Kubernetes spins up 1 surge Pod (5 total), waits indefinitely for it to turn Ready, and leaves every single healthy old Pod untouched.
+**All 4.** Because `maxUnavailable: 0` forbids dropping below `4 - 0 = 4` Ready Pods, Kubernetes spins up 1 surge Pod (5 total), waits indefinitely for it to turn Ready, and leaves every single healthy old Pod untouched.
 </details>
 
 <details>
-<summary>3. Your 80/20 native Canary looks healthy and leadership wants a 50/50 split with roughly 6 total Pods. What's the fastest way to shift traffic?</summary>
+<summary>3. Your 80/20 native Canary looks healthy and leadership wants a 50/50 split with 6 total Pods. What's the fastest way to shift traffic?</summary>
 
 Scale `taskpulse-stable` to **3** replicas and `taskpulse-canary` to **3** replicas (`kubectl scale`). Because `taskpulse-canary-svc` load-balances equally across all 6 matching Ready endpoints, traffic immediately shifts to 50/50.
 </details>
