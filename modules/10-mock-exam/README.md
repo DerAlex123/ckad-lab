@@ -1,5 +1,7 @@
 # Module 10 — The 2-Hour CKAD Dress Rehearsal
 
+> ⏱ **Estimated Duration:** **2h 00m** timed exam + **~45m** post-exam review
+
 You've built **TaskPulse** piece by piece from a raw Linux Python script into a hardened, zero-trust, packaged Kubernetes application. Now it's time to find out how fast your hands and instincts move when the clock is ticking.
 
 Treat this like the real exam—not a homework sheet. Set a strict **120-minute timer**, close your notes, and use only the tools you'll actually have on exam day (`kubectl explain`, `kubectl --help`, `kubernetes.io/docs`, and `helm.sh/docs`). Don't peek at `solution/` until *after* you run `./grade.sh`.
@@ -34,7 +36,7 @@ Start your 2-hour timer once `start-exam.sh` says **CKAD MOCK EXAM READY!**. Whe
 
 ## The 16 Exam Scenarios (100 Points Total)
 
-### Domain 1 — Application Design & Build *(20 pts)*
+### Domain 1 — Application Design & Build *(20 pts · target ~24 min)*
 
 #### Q01 — Build, Export & Run a Custom Container Image *(6 pts | `exam-q01`)*
 You've been handed a half-finished Dockerfile at `starter/q01/Dockerfile` alongside `starter/q01/server.py`. Finish the Dockerfile and build an image tagged **`ckad-exam-api:1.0`** where `APP_VERSION` defaults to **`exam-1.0`** and the container runs as non-root numeric UID **`1000`** (with `/data` writable by UID `1000`).
@@ -54,7 +56,7 @@ Don't wait 10 minutes to see if it works—immediately create a manual one-off `
 
 ---
 
-### Domain 2 — Application Deployment *(20 pts)*
+### Domain 2 — Application Deployment *(20 pts · target ~24 min)*
 
 #### Q04 — Zero-Downtime Rolling Update *(6 pts | `exam-q04`)*
 Deployment **`web-api`** is currently running 2 replicas of `taskpulse-api:1.0`. Update it so its strategy is **`RollingUpdate`** with **`maxSurge: 1`** and **`maxUnavailable: 0`**, scale it to **`3` replicas**, and roll its container image forward to **`taskpulse-api:2.0`**. Confirm all 3 Pods are `Ready` and rollout revision is `>= 2`.
@@ -70,7 +72,7 @@ Complete the unfinished Kustomize overlay at `starter/q07-kustomize/overlays/pro
 
 ---
 
-### Domain 3 — Application Observability & Maintenance *(15 pts)*
+### Domain 3 — Application Observability & Maintenance *(15 pts · target ~18 min)*
 
 #### Q08 — Add Readiness & Liveness Probes *(5 pts | `exam-q08`)*
 Update existing Deployment **`probed-api`** to add:
@@ -87,7 +89,7 @@ Try applying `starter/q10-legacy-cronjob.yaml` and watch it fail because `batch/
 
 ---
 
-### Domain 4 — Application Environment, Configuration & Security *(25 pts)*
+### Domain 4 — Application Environment, Configuration & Security *(25 pts · target ~30 min)*
 
 #### Q11 — Wire ConfigMap & Secret into a Pod *(6 pts | `exam-q11`)*
 In **`exam-q11`**:
@@ -110,7 +112,7 @@ Discover the cluster's `AppRelease` custom resource (`appreleases.taskpulse.io`)
 
 ---
 
-### Domain 5 — Services & Networking *(20 pts)*
+### Domain 5 — Services & Networking *(20 pts · target ~24 min)*
 
 #### Q15 — Fix a Broken Service & Expose via Ingress *(10 pts | `exam-q15`)*
 Deployment **`web-backend`** (`taskpulse-api:2.0`, labels `app=web,tier=backend`, port `8080`) has a broken Service named **`api-svc`**. Repair **`api-svc`** so port `80` cleanly reaches `web-backend:8080`.

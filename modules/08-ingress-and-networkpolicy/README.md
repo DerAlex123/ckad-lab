@@ -1,11 +1,13 @@
 # Module 08 — Ingress Routing & Zero-Trust NetworkPolicies (Calico)
 
+> ⏱ **Estimated Duration:** ~2h 15m *(reading + hands-on lab + verification)*
+>
 > *CKAD Focus: Services & Networking (20% of the exam) — `networking.k8s.io/v1` Ingress routing & live CNI-enforced NetworkPolicies.*
 > *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
-## The Problem Today
+## The Problem Today *(~10 min)*
 
 In Module 07, you gave TaskPulse stable internal Services and proved CoreDNS works across namespaces. There are just two big problems standing between you and production:
 
@@ -40,7 +42,7 @@ Both `tester` **and** `rogue` walked straight into `api-svc` and received live T
 
 ---
 
-## Part 1: The Smart Hotel Concierge (Layer 7 `Ingress`)
+## Part 1: The Smart Hotel Concierge (Layer 7 `Ingress`) *(~30 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -216,7 +218,7 @@ One IP (`127.0.0.1`), one port (`8080`), one hostname (`taskpulse.local`)—and 
 
 ---
 
-## Part 2: Keycard Doors in an Unlocked Building (`default-deny-all`)
+## Part 2: Keycard Doors in an Unlocked Building (`default-deny-all`) *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -324,7 +326,7 @@ It hung until timeout! Unlike a closed port (`Connection refused`, where the tar
 
 ---
 
-## Part 3: Reconnecting the Phonebook (`allow-dns-egress`)
+## Part 3: Reconnecting the Phonebook (`allow-dns-egress`) *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -420,7 +422,7 @@ Expected output:
 
 ---
 
-## Part 4: Zero-Trust Keycards (And the Two Biggest CKAD Traps!)
+## Part 4: Zero-Trust Keycards (And the Two Biggest CKAD Traps!) *(~40 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -699,7 +701,7 @@ kubectl -n ckad-m08 exec rogue -- wget -T 3 -qO- http://api-svc.ckad-m08.svc.clu
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to confirm Traefik L7 routing and live Calico packet enforcement:
 

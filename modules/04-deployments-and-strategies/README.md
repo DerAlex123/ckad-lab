@@ -1,8 +1,8 @@
 # Module 04 — Deployments & Release Strategies
 
-> Namespace: `ckad-m04` · Time: ~2–3h · CKAD: Application Deployment (20%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
+> Namespace: `ckad-m04` · ⏱ Estimated Duration: **~2h 15m** · CKAD: Application Deployment (20%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
 
-## The Problem Today
+## The Problem Today *(~5 min)*
 
 In **Module 03**, you mastered multi-container Pods, init containers, Jobs, CronJobs, and DaemonSets. TaskPulse's supporting jobs are humming — and now **`taskpulse-api:2.0`** is finally ready to ship.
 
@@ -22,7 +22,7 @@ You should see `taskpulse-blue` (2 Pods) and `taskpulse-bg-svc` waiting quietly 
 
 ---
 
-## Part 1: Rolling Updates & Your Instant Undo Button
+## Part 1: Rolling Updates & Your Instant Undo Button *(~45 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 1**
@@ -325,7 +325,7 @@ kubectl -n ckad-m04 describe deploy taskpulse-api | grep -E "StrategyType|Rollin
 
 ---
 
-## Part 2: Blue/Green Releases — Flipping the Doorway Sign
+## Part 2: Blue/Green Releases — Flipping the Doorway Sign *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 2**
@@ -530,7 +530,7 @@ Experience how fast a Blue/Green emergency rollback is! Patch `taskpulse-bg-svc`
 
 ---
 
-## Part 3: Canary Releases — One New Chef on a Five-Chef Line
+## Part 3: Canary Releases — One New Chef on a Five-Chef Line *(~40 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 3**
@@ -790,7 +790,7 @@ kubectl -n ckad-m04 scale deploy/taskpulse-canary --replicas=1
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to grade all three release strategies:
 

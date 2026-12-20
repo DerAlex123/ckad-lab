@@ -1,11 +1,13 @@
 # Module 09 — Application Packaging with Helm & Kustomize
 
+> ⏱ **Estimated Duration:** ~2h *(reading + hands-on lab + verification)*
+>
 > *CKAD Focus: Application Deployment (20% of the exam) — Helm package lifecycle & Kustomize template-free overlays.*
 > *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
-## The Problem Today
+## The Problem Today *(~5 min)*
 
 In Module 08, you gave TaskPulse a clean Traefik front door and zero-trust Calico firewalls—all written by hand for one single namespace. Now leadership asks: *"Great! Ship TaskPulse to `dev` (1 replica, `v1.0`), `staging` (versioned releases we can roll back in one command), and `prod` (3 replicas, `v2.0`)—by Friday."*
 
@@ -41,7 +43,7 @@ Everything in `starter/` is 100% local and offline—no external internet repos 
 
 ---
 
-## Part 1: Installing a Package With a Settings Sheet (Helm v3 Install)
+## Part 1: Installing a Package With a Settings Sheet (Helm v3 Install) *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -217,7 +219,7 @@ Expected output:
 
 ---
 
-## Part 2: Upgrades, Value Amnesia & Time-Travel Rollbacks
+## Part 2: Upgrades, Value Amnesia & Time-Travel Rollbacks *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -346,7 +348,7 @@ Every change—and every rollback—is cleanly recorded in the cluster (`sh.helm
 
 ---
 
-## Part 3: Transparent Acetate Layers (Kustomize `base/` + `overlays/`)
+## Part 3: Transparent Acetate Layers (Kustomize `base/` + `overlays/`) *(~45 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -601,7 +603,7 @@ Compare those two live environments: `ckad-m09-dev` runs 1 replica of `v1.0` wit
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to validate your Helm release lifecycle and both live Kustomize environments:
 

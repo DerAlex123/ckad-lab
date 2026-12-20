@@ -42,23 +42,23 @@ Want to see which modules you've already conquered? Run `./scripts/check-progres
 
 ---
 
-## Your Journey Through TaskPulse
+## Your Journey Through TaskPulse *(~24 hours total, self-paced)*
 
-Open the modules in order. Each one picks up the exact problem left behind by the previous one:
+Open the modules in order. Each one picks up the exact problem left behind by the previous one, and every **Part** inside each module shows its own minute estimate so you can fit study blocks into any schedule:
 
-| Step | Module | The Story Question You'll Solve |
-| :---: | :--- | :--- |
-| **00** | **[Containers & Docker](modules/00-containers-and-docker/README.md)** | *"What even IS a container on Linux, and how do I package TaskPulse so it runs identically anywhere?"* |
-| **01** | **[Pods & `kubectl` Speed](modules/01-pods-and-kubectl-speed/README.md)** | *"Why doesn't Kubernetes just run containers—what is a Pod, and how do I drive `kubectl` fast?"* |
-| **02** | **[Config, Secrets & Storage](modules/02-config-secrets-storage/README.md)** | *"How do I change settings, inject passwords, and keep user tasks from vanishing when a Pod dies?"* |
-| **03** | **[Multi-Container & Batch](modules/03-multi-container-and-batch/README.md)** | *"How do helper containers cooperate inside one Pod, and how do I run one-off or scheduled jobs?"* |
-| **04** | **[Deployments & Strategies](modules/04-deployments-and-strategies/README.md)** | *"How do I ship TaskPulse v2.0 with zero downtime—or route 20% of users to a canary first?"* |
-| **05** | **[Observability & Debugging](modules/05-observability-and-debug/README.md)** | *"How does Kubernetes know my app is frozen, and how do I rescue a broken workload in 2 minutes?"* |
-| **06** | **[Security, RBAC, Quotas & CRDs](modules/06-security-rbac-and-quotas/README.md)** | *"How do I lock down permissions, prevent noisy neighbors, steer Pods to nodes, and use custom APIs?"* |
-| **07** | **[Services & CoreDNS](modules/07-services-and-dns/README.md)** | *"Pod IPs change every time a Pod restarts—how do apps reliably find and call each other?"* |
-| **08** | **[Ingress & NetworkPolicies](modules/08-ingress-and-networkpolicy/README.md)** | *"How do outside users reach `/api` cleanly while rogue Pods inside the cluster get blocked cold?"* |
-| **09** | **[Helm & Kustomize](modules/09-helm-and-kustomize/README.md)** | *"How do real teams package an app once and deploy it cleanly to both `dev` and `prod`?"* |
-| **10** | **[Timed CKAD Mock Exam](modules/10-mock-exam/README.md)** | *"Can I solve 16 real exam scenarios across all 5 domains under a strict 2-hour clock?"* |
+| Step | Module | Est. Time | The Story Question You'll Solve |
+| :---: | :--- | :---: | :--- |
+| **00** | **[Containers & Docker](modules/00-containers-and-docker/README.md)** | ~1h 45m | *"What even IS a container on Linux, and how do I package TaskPulse so it runs identically anywhere?"* |
+| **01** | **[Pods & `kubectl` Speed](modules/01-pods-and-kubectl-speed/README.md)** | ~1h 30m | *"Why doesn't Kubernetes just run containers—what is a Pod, and how do I drive `kubectl` fast?"* |
+| **02** | **[Config, Secrets & Storage](modules/02-config-secrets-storage/README.md)** | ~2h | *"How do I change settings, inject passwords, and keep user tasks from vanishing when a Pod dies?"* |
+| **03** | **[Multi-Container & Batch](modules/03-multi-container-and-batch/README.md)** | ~2h 15m | *"How do helper containers cooperate inside one Pod, and how do I run one-off or scheduled jobs?"* |
+| **04** | **[Deployments & Strategies](modules/04-deployments-and-strategies/README.md)** | ~2h 15m | *"How do I ship TaskPulse v2.0 with zero downtime—or route 20% of users to a canary first?"* |
+| **05** | **[Observability & Debugging](modules/05-observability-and-debug/README.md)** | ~2h 30m | *"How does Kubernetes know my app is frozen, and how do I rescue a broken workload in 2 minutes?"* |
+| **06** | **[Security, RBAC, Quotas & CRDs](modules/06-security-rbac-and-quotas/README.md)** | ~2h 45m | *"How do I lock down permissions, prevent noisy neighbors, steer Pods to nodes, and use custom APIs?"* |
+| **07** | **[Services & CoreDNS](modules/07-services-and-dns/README.md)** | ~2h | *"Pod IPs change every time a Pod restarts—how do apps reliably find and call each other?"* |
+| **08** | **[Ingress & NetworkPolicies](modules/08-ingress-and-networkpolicy/README.md)** | ~2h 15m | *"How do outside users reach `/api` cleanly while rogue Pods inside the cluster get blocked cold?"* |
+| **09** | **[Helm & Kustomize](modules/09-helm-and-kustomize/README.md)** | ~2h | *"How do real teams package an app once and deploy it cleanly to both `dev` and `prod`?"* |
+| **10** | **[Timed CKAD Mock Exam](modules/10-mock-exam/README.md)** | 2h + 45m | *"Can I solve 16 real exam scenarios across all 5 domains under a strict 2-hour clock?"* |
 
 ---
 

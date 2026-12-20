@@ -1,11 +1,13 @@
 # Module 07 — Services, EndpointSlices & CoreDNS
 
+> ⏱ **Estimated Duration:** ~2h *(reading + hands-on lab + verification)*
+>
 > *CKAD Focus: Services & Networking (20% of the exam) — Services, EndpointSlices, CoreDNS, and live troubleshooting.*
 > *Need a refresher on an earlier term? Check the [Plain-English Glossary](../../docs/glossary.md).*
 
 ---
 
-## The Problem Today
+## The Problem Today *(~5 min)*
 
 In Module 06, you locked down TaskPulse with RBAC, security contexts, and resource guardrails. The app is safe and healthy—except nobody else in the cluster can reliably find it.
 
@@ -35,7 +37,7 @@ Look closely at the `IP` column of your two `taskpulse-api` Pods (for example, `
 
 ---
 
-## Part 1: The Receptionist With a Live Desk Roster (`ClusterIP` + `EndpointSlices`)
+## Part 1: The Receptionist With a Live Desk Roster (`ClusterIP` + `EndpointSlices`) *(~30 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -213,7 +215,7 @@ Expected output:
 
 ---
 
-## Part 2: Opening an Outside Line (`NodePort` and the Other Service Types)
+## Part 2: Opening an Outside Line (`NodePort` and the Other Service Types) *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -342,7 +344,7 @@ Both commands should return live TaskPulse JSON (`"app": "taskpulse-api"`)!
 
 ---
 
-## Part 3: "Skip the Receptionist—Give Me Their Direct Cell Numbers" (Headless Services)
+## Part 3: "Skip the Receptionist—Give Me Their Direct Cell Numbers" (Headless Services) *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -467,7 +469,7 @@ kubectl -n ckad-m07-client exec dns-client -- wget -qO- http://taskpulse-headles
 
 ---
 
-## Part 4: Rescue Two Broken Services (The #1 & #2 Exam Failure Modes)
+## Part 4: Rescue Two Broken Services (The #1 & #2 Exam Failure Modes) *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -613,7 +615,7 @@ Then run `kubectl apply -f fixed-port-svc.yaml`.
 
 ---
 
-## Part 5: The Cluster Phonebook (`CoreDNS` Across Namespaces)
+## Part 5: The Cluster Phonebook (`CoreDNS` Across Namespaces) *(~15 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms Here**
@@ -716,7 +718,7 @@ Address: 10.96.xx.yy
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to test every Service, `EndpointSlice`, live cross-namespace HTTP call, and `/tmp/m07-dns.txt`:
 

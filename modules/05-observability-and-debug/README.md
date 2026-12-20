@@ -1,8 +1,8 @@
 # Module 05 — Observability, Health Probes, Debugging & API Deprecations
 
-> Namespace: `ckad-m05` · Time: ~3h · CKAD: Application Observability and Maintenance (15%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
+> Namespace: `ckad-m05` · ⏱ Estimated Duration: **~2h 30m** · CKAD: Application Observability and Maintenance (15%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
 
-## The Problem Today
+## The Problem Today *(~5 min)*
 
 In **Module 04**, you rolled out TaskPulse v2.0 with zero-downtime strategies — *or so it looked*. Right now, Kubernetes only checks whether each container's main Linux process (`PID 1`) is still alive. If TaskPulse takes 3 seconds to warm up its cache, Kubernetes sends user traffic too early; if a bug deadlocks the web server while `PID 1` stays in `ps aux`, Kubernetes happily keeps routing users into a black hole!
 
@@ -23,7 +23,7 @@ Leave those four patients in the waiting room for a few minutes — first, let's
 
 ---
 
-## Part 1: The Three Health Probes — Oven, Open Sign & Pulse Check
+## Part 1: The Three Health Probes — Oven, Open Sign & Pulse Check *(~45 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 1**
@@ -274,7 +274,7 @@ Run `kubectl -n ckad-m05 describe pod "$POD" | tail -n 15` and read the `Events:
 
 ---
 
-## Part 2: The Doctor's 3-Step Triage — Rescuing 4 Broken Pods
+## Part 2: The Doctor's 3-Step Triage — Rescuing 4 Broken Pods *(~50 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 2**
@@ -497,7 +497,7 @@ All 6 Pods (`2` from `taskpulse-probed` + all `4` repaired Pods) should now read
 
 ---
 
-## Part 3: Live Vital Signs — `kubectl top` & Filtered Logs
+## Part 3: Live Vital Signs — `kubectl top` & Filtered Logs *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 3**
@@ -595,7 +595,7 @@ Run `kubectl top pods -n ckad-m05 --sort-by=memory` and `kubectl top nodes`. Not
 
 ---
 
-## Part 4: API Deprecations — Speaking Current Kubernetes
+## Part 4: API Deprecations — Speaking Current Kubernetes *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 4**
@@ -728,7 +728,7 @@ Notice how `kubectl explain` works completely offline against your cluster's liv
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to check your probes, all 4 repaired Pods, both `/tmp` files, and the migrated CronJob:
 

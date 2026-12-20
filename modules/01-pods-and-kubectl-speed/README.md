@@ -1,5 +1,7 @@
 # Module 01 — Pods, Namespaces & `kubectl` Exam Speed
 
+> ⏱ **Estimated Duration:** ~1h 30m *(reading + hands-on lab + verification)*
+
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — standalone & one-shot Pods, `command` vs `args`, Namespaces, Labels/Annotations, and fast `kubectl` querying.*
 *Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
@@ -8,7 +10,7 @@
 
 ---
 
-## The Problem Today
+## The Problem Today *(~10 min)*
 
 In Module 00, you packaged **TaskPulse** into three clean, non-root Docker images and loaded them into our local `kind` cluster. Great — now imagine running `docker run` manually on 40 Linux servers, tracking which server has free RAM, assigning IP addresses, restarting crashed containers at 3 AM, and tagging everything so load balancers can find them. Nobody wants to do that by hand.
 
@@ -97,7 +99,7 @@ You should see 3 nodes (`ckad-lab-control-plane`, `ckad-lab-worker`, `ckad-lab-w
 
 ---
 
-## Part 1: Reading & Writing Kubernetes YAML + Deploying Your First Pod
+## Part 1: Reading & Writing Kubernetes YAML + Deploying Your First Pod *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Organizing, Scheduling & Inspecting Pods**
@@ -320,7 +322,7 @@ kubectl -n ckad-m01 logs taskpulse-api -c api
 
 ---
 
-## Part 2: One-Shot Pods, `restartPolicy`, and the `command` vs `args` Trap
+## Part 2: One-Shot Pods, `restartPolicy`, and the `command` vs `args` Trap *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Pod Lifecycle, Restarts & Startup Overrides**
@@ -478,7 +480,7 @@ kubectl -n ckad-m01 get pod taskpulse-check -o jsonpath='{.status.phase}{"\n"}'
 
 ---
 
-## Part 3: Extracting Cluster Data Like an Exam Pro
+## Part 3: Extracting Cluster Data Like an Exam Pro *(~15 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Fast `kubectl` Querying & Formatting Flags**
@@ -564,7 +566,7 @@ Confirm both `taskpulse-api` (`Running`) and `taskpulse-check` (`Succeeded`) app
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to check your namespace, Pod specs, labels, annotation, live HTTP response, one-shot `Succeeded` phase, and `/tmp/m01-pods.txt`:
 

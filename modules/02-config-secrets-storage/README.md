@@ -1,5 +1,7 @@
 # Module 02 — Configuration, Secrets & Persistent Storage
 
+> ⏱ **Estimated Duration:** ~2h *(reading + hands-on lab + verification)*
+
 *CKAD Focus: Domain 3 (Config, Secrets & SecurityContext, 25%) + Domain 1 (Ephemeral & Persistent Volumes, 20%).*
 *Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
@@ -8,7 +10,7 @@
 
 ---
 
-## The Problem Today
+## The Problem Today *(~10 min)*
 
 In Module 01, `taskpulse-api:1.0` started cleanly inside Kubernetes — except three huge gaps make it unready for staging or production:
 
@@ -59,7 +61,7 @@ The app is already waiting for all four — let's wire them up one by one!
 
 ---
 
-## Part 1: ConfigMaps — One Settings Card, Two Ways to Consume It
+## Part 1: ConfigMaps — One Settings Card, Two Ways to Consume It *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — ConfigMaps & How Pods Read Them**
@@ -150,7 +152,7 @@ Hello from CKAD ConfigMap!
 
 ---
 
-## Part 2: Secrets — Base64 Is Folding Paper, Not Encryption
+## Part 2: Secrets — Base64 Is Folding Paper, Not Encryption *(~15 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Secrets & Base64**
@@ -229,7 +231,7 @@ kubectl -n ckad-m02 get secret taskpulse-secret -o jsonpath='{.data.api-token}' 
 
 ---
 
-## Part 3: Persistent Storage (`StorageClass`, `PV`, `PVC`)
+## Part 3: Persistent Storage (`StorageClass`, `PV`, `PVC`) *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Ephemeral & Persistent Storage**
@@ -352,7 +354,7 @@ That is 100% normal and expected! Because `standard` uses `WaitForFirstConsumer`
 
 ---
 
-## Part 4: Wiring Everything Into `taskpulse-api` (and the `fsGroup` Trap!)
+## Part 4: Wiring Everything Into `taskpulse-api` (and the `fsGroup` Trap!) *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Mounting Volumes & Non-Root Linux Permissions**
@@ -625,7 +627,7 @@ kubectl -n ckad-m02 exec taskpulse-api -- \
 
 ---
 
-## Part 5: Prove Your Data Actually Persists
+## Part 5: Prove Your Data Actually Persists *(~10 min)*
 
 Now let's test writing real data through the HTTP API (`POST /tasks`) onto `/data/tasks.json` inside our PVC.
 
@@ -676,7 +678,7 @@ kubectl -n ckad-m02 exec taskpulse-api -- cat /data/tasks.json; echo
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier (it checks your ConfigMap, Secret, Bound PVC, live `/` and `/secret-check` responses, and performs a live `POST /tasks` + `GET /tasks` write test):
 

@@ -1,5 +1,7 @@
 # Module 03 — Multi-Container Pods, DaemonSets, Jobs & CronJobs
 
+> ⏱ **Estimated Duration:** ~2h 15m *(reading + hands-on lab + verification)*
+
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — Init Containers, Sidecar (classic & native), Adapter, Ambassador, DaemonSets, Jobs, and CronJobs.*
 *Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
@@ -8,7 +10,7 @@
 
 ---
 
-## The Problem Today
+## The Problem Today *(~5 min)*
 
 In Module 02, `taskpulse-api` got external configuration, a Secret, and persistent storage. Now the operations team hands you four real-world production requests:
 
@@ -35,7 +37,7 @@ cd ~/ckad-lab/modules/03-multi-container-and-batch
 
 ---
 
-## Part 1: Multi-Container Pods (Init Containers & Sidecars)
+## Part 1: Multi-Container Pods (Init Containers & Sidecars) *(~45 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Multi-Container Patterns & Shared Volumes**
@@ -340,7 +342,7 @@ kubectl -n ckad-m03 logs taskpulse-stack -c log-shipper
 
 ---
 
-## Part 2: DaemonSets — One Agent on Every Worker Node
+## Part 2: DaemonSets — One Agent on Every Worker Node *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — DaemonSets & Node Placement**
@@ -466,7 +468,7 @@ kubectl -n ckad-m03 get pods -l app=node-monitor -o wide
 
 ---
 
-## Part 3: Jobs — Reliable, Finite Batch Processing
+## Part 3: Jobs — Reliable, Finite Batch Processing *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Batch Jobs & Completion Knobs**
@@ -612,7 +614,7 @@ kubectl -n ckad-m03 logs job/taskpulse-batch
 
 ---
 
-## Part 4: CronJobs — A Recurring Calendar Alarm for Jobs
+## Part 4: CronJobs — A Recurring Calendar Alarm for Jobs *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — CronJobs & Scheduling Controls**
@@ -768,7 +770,7 @@ kubectl -n ckad-m03 logs job/manual-report
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier (it verifies `seed-data`, `api`, `log-shipper` — native OR classic! — 2 seeded tasks, shipped logs, DaemonSet across workers, 4/4 Job completions, and all CronJob settings):
 

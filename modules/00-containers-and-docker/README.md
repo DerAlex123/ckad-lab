@@ -1,5 +1,7 @@
 # Module 00 — Containers & Docker Foundations
 
+> ⏱ **Estimated Duration:** ~1h 45m – 2h *(reading + hands-on lab + verification)*
+
 *CKAD Focus: Domain 1 (Application Design & Build, 20%) — building OCI images, non-root runtime contracts, image archives, and cluster image loading.*
 *Need a quick term lookup anytime? Keep the [Plain-English Glossary](../../docs/glossary.md) open in another tab.*
 
@@ -8,7 +10,7 @@
 
 ---
 
-## The Problem Today
+## The Problem Today *(~10 min)*
 
 Imagine you just wrote **TaskPulse** — two tiny Python scripts sitting in [`../../app/api/server.py`](../../app/api/server.py) and [`../../app/worker/worker.py`](../../app/worker/worker.py). On your laptop, `python3 server.py` works on the first try. Then you hand those files to a teammate running Ubuntu 20.04 with Python 3.8, no `/data` directory, different permissions, and another app already squatting on port `8080`. Everything breaks.
 
@@ -78,7 +80,7 @@ You'll see:
 
 ---
 
-## Part 1: Blueprints, Layers & Building `taskpulse-api`
+## Part 1: Blueprints, Layers & Building `taskpulse-api` *(~40 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Dockerfile Directives & Build Concepts**
@@ -353,7 +355,7 @@ docker image inspect taskpulse-api:2.0 --format 'User={{.Config.User}} Env={{.Co
 
 ---
 
-## Part 2: `ENTRYPOINT` + `CMD` — Making One Worker Do Three Jobs
+## Part 2: `ENTRYPOINT` + `CMD` — Making One Worker Do Three Jobs *(~20 min)*
 
 > [!NOTE]
 > **Vocabulary Box — `CMD` & Ephemeral Runs**
@@ -493,7 +495,7 @@ docker run --rm taskpulse-worker:1.0 --mode=report
 
 ---
 
-## Part 3: Kick the Tires on a Live Container
+## Part 3: Kick the Tires on a Live Container *(~15 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Running & Inspecting Live Containers (`docker run` Flags)**
@@ -584,7 +586,7 @@ docker ps -a
 
 ---
 
-## Part 4: Shipping Images Without a Registry (Export & Load Into `kind`)
+## Part 4: Shipping Images Without a Registry (Export & Load Into `kind`) *(~15 min)*
 
 > [!NOTE]
 > **Vocabulary Box — Image Archives, `containerd` & Loading Into `kind`**
@@ -667,7 +669,7 @@ docker exec ckad-lab-worker crictl images | grep taskpulse
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to confirm all 3 local images, numeric UID `1000`, `APP_VERSION` env vars, `/tmp/taskpulse-api-1.0.tar`, and the `kind` worker node image store:
 

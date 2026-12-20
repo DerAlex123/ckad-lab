@@ -1,8 +1,8 @@
 # Module 06 — Security, RBAC, Quotas, Scheduling & CRDs
 
-> Namespace: `ckad-m06` · Time: ~3–4h · CKAD: Application Environment, Configuration and Security (25%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
+> Namespace: `ckad-m06` · ⏱ Estimated Duration: **~2h 45m** · CKAD: Application Environment, Configuration and Security (25%) · Reference: [Plain-English Glossary](../../docs/glossary.md)
 
-## The Problem Today
+## The Problem Today *(~10 min)*
 
 In **Module 05**, you made TaskPulse observable and self-healing. Then the Security & Platform team ran a pre-launch audit and dropped four red flags on your desk:
 
@@ -51,7 +51,7 @@ Notice `ckad-lab-worker` is labeled `tier=frontend` and `ckad-lab-worker2` is la
 
 ---
 
-## Part 1: Namespace Fire Code — `LimitRange`, `ResourceQuota` & QoS
+## Part 1: Namespace Fire Code — `LimitRange`, `ResourceQuota` & QoS *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 1**
@@ -211,7 +211,7 @@ You should literally see `{"limits":{"cpu":"200m","memory":"128Mi"},"requests":{
 
 ---
 
-## Part 2: AuthN & AuthZ — Who Are You and What Can You Touch?
+## Part 2: AuthN & AuthZ — Who Are You and What Can You Touch? *(~35 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 2**
@@ -375,7 +375,7 @@ It returns **`no`** — because `pod-viewer` and `taskpulse-sa-viewer` live stri
 
 ---
 
-## Part 3: Locked-Down Badges, Read-Only Desks & Node Placement
+## Part 3: Locked-Down Badges, Read-Only Desks & Node Placement *(~50 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 3**
@@ -653,7 +653,7 @@ It prints **`Burstable`** — because `requests` (`50m`/`64Mi`) are smaller than
 
 ---
 
-## Part 4: Teaching Kubernetes a Brand-New Noun — CRDs (`AppRelease`)
+## Part 4: Teaching Kubernetes a Brand-New Noun — CRDs (`AppRelease`) *(~25 min)*
 
 > [!NOTE]
 > **Vocabulary Box — New Terms in Part 4**
@@ -789,7 +789,7 @@ You should see instant validation errors telling you `spec.replicas` must be `<=
 
 ---
 
-## Verify & Lock It In
+## Verify & Lock It In *(~10 min)*
 
 Run the automated verifier to test your Quota, LimitRange, RBAC rules, hardened Pod runtime behavior, backend scheduling, and `AppRelease` object:
 
