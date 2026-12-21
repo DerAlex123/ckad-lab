@@ -225,7 +225,7 @@ Inspect what `kubectl` just generated for you:
 cat taskpulse-api.yaml
 ```
 
-Look how clean that is! Notice two tiny things `kubectl` included that you can ignore or remove (`creationTimestamp: null`, `dnsPolicy: ClusterFirst`, `resources: {}`, `status: {}`) — Kubernetes accepts the file either way.
+Look how clean that is! Notice a few default fields `kubectl` included that you can ignore or remove (`dnsPolicy: ClusterFirst`, `resources: {}`, `status: {}` — older `kubectl` versions also printed `creationTimestamp: null`) — Kubernetes accepts the file either way.
 
 #### Step 2: Edit `taskpulse-api.yaml` to add the 3 missing details
 
