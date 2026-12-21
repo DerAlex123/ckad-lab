@@ -644,13 +644,13 @@ Several CKAD exam environments ship **`podman`** instead of `docker` for image-b
 | Run detached container | `docker run -d --name web -p 8080:8080 app:1.0` | `podman run -d --name web -p 8080:8080 app:1.0` |
 | List all containers | `docker ps -a` | `podman ps -a` |
 | View container logs | `docker logs web` | `podman logs web` |
-| Save as OCI tarball | `docker save -o image.tar app:1.0` | `podman save --format oci-archive -o image.tar app:1.0` |
-| Save as Docker tarball | `docker save -o image.tar app:1.0` | `podman save --format docker-archive -o image.tar app:1.0` |
+| Save as OCI tarball | `docker save -o image.tar app:1.0` *(hybrid OCI+Docker on Docker 25+; no `--format` flag)* | `podman save --format oci-archive -o image.tar app:1.0` |
+| Save as Docker tarball | `docker save -o image.tar app:1.0` *(classic Docker format on older engines)* | `podman save --format docker-archive -o image.tar app:1.0` |
 | Load image from tarball | `docker load -i image.tar` | `podman load -i image.tar` |
 
 > [!WARNING]
 > **Read the Archive Format Carefully on Exam Day!**
-> `podman save` defaults to `docker-archive` if you omit `--format`. If an exam question asks you to save an image in **OCI archive format** (`oci-archive`), you **must** pass `--format oci-archive` explicitly (`podman save --format oci-archive -o /path/image.tar <img:tag>`). Verify with `tar -tf /path/image.tar | head` — an `oci-archive` contains `oci-layout` and `index.json`.
+> `docker save` has no `--format` flag — on Docker 25+ it writes a **hybrid** tarball containing `oci-layout`, `index.json`, *and* `manifest.json` (valid as both). By contrast, `podman save` defaults to `docker-archive` if you omit `--format`. If an exam question uses `podman` and asks for **OCI archive format** (`oci-archive`), you **must** pass `--format oci-archive` explicitly (`podman save --format oci-archive -o /path/image.tar <img:tag>`). Verify with `tar -tf /path/image.tar | grep -v '^blobs/'` — an `oci-archive` contains `oci-layout` and `index.json`.
 
 ---
 
